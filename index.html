@@ -1416,7 +1416,8 @@ function createStudio(media, message, {mobile = false} = {}) {
     mic?.disconnect();
     try {
       if (!entry.chunks.length) throw entry.error || Error('Inspelningen hann inte skapa någon fil.');
-      const program=new Blob(entry.chunks,{type:entry.recorder.mimeType || active.mime || entry.chunks[0].type});
+      const format=(entry.recorder.mimeType || active.mime || entry.chunks[0].type).split(';')[0];
+      const program=new Blob(entry.chunks,{type:format});
       function addFile(name,blob) {
         const safe=name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-');
         const extension=blob.type.startsWith('video/mp4') ? 'mp4' : 'webm';
