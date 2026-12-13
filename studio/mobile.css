@@ -27,3 +27,5 @@
 .mobile-play select {font:inherit;background:#17382e;color:#f5fff5;border:1px solid #63917b;border-radius:4px;padding:8px;min-height:44px}
 .mobile-team-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .mobile-team-tabs button {font-size:.77rem;min-height:40px;padding:5px 2px}
+.mobile-football {margin:9px 0}
+.mobile-football[hidden] {display:none}

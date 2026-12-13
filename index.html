@@ -989,7 +989,7 @@ function createStudio(media, message, {mobile = false} = {}) {
   let previewTimer, autoStop, tape, openingFilm, openingKey;
   let audio, fx, mix, mic, questionPulse, pulseIndex = 0;
   let titleArt, logo, roomSound = true, working = false;
-  let fxBuffer, bonus, prepared, mediaBin;
+  let fxBuffer, footballView, prepared, mediaBin;
   let virtualEnabled=false, virtualFactory, virtualStatus=()=>{};
   const now = () => performance.now();
   const teams = () => current?.teams || [];
@@ -1008,8 +1008,8 @@ function createStudio(media, message, {mobile = false} = {}) {
     ctx.fillRect(x,y,w,h);
   }
   function crop(source, x,y,w,h) {
-    const sw = source?.videoWidth || source?.naturalWidth;
-    const sh = source?.videoHeight || source?.naturalHeight;
+    const sw = source?.videoWidth || source?.naturalWidth || source?.width;
+    const sh = source?.videoHeight || source?.naturalHeight || source?.height;
     if (!sw || !sh || ('readyState' in source && source.readyState < 2)) return false;
     const scale = Math.max(w/sw,h/sh);
     const width = w/scale, height = h/scale;
@@ -1031,38 +1031,79 @@ function createStudio(media, message, {mobile = false} = {}) {
     const requested = mode === 'auto' ? angle : mode;
     return [camera[requested] ? requested : camera.A ? 'A' : 'B'];
   }
-  function contain(source,x,y,w,h) {
-    const sw=source.videoWidth || source.width,sh=source.videoHeight || source.height;
-    if (!sw || !sh) return;
-    const scale=Math.min(w/sw,h/sh);
-    const width=sw*scale,height=sh*scale;
-    ctx.drawImage(source,x+(w-width)/2,y+h-height,width,height);
+  function paintSubject(person,x,y,w,h) {
+    const {image,bounds}=person;
+    if (!bounds) return;
+    const [left,top,right,bottom]=bounds;
+    const width=Math.max(image.width*.29,(right-left)*image.width);
+    const height=Math.max(image.height*.40,(bottom-top)*image.height);
+    const scale=Math.min(w*.77/width,h*.96/height,Math.max(w/image.width,h/image.height)*1.32);
+    const anchor=(left+right)*image.width*.5;
+    const floor=bottom*image.height;
+    const subjectX=x+w*.53-anchor*scale;
+    const subjectY=y+h*.984-floor*scale;
+    ctx.drawImage(image,subjectX,subjectY,image.width*scale,image.height*scale);
+  }
+  function softCamera(feed,x,y,w,h) {
+    const aspect=w/h;
+    const layer=feed.blend ||= document.createElement('canvas');
+    const width=Math.min(730,Math.ceil(w*1.3));
+    const height=Math.ceil(width/aspect);
+    if(layer.width!==width||layer.height!==height){layer.width=width;layer.height=height;}
+    const brush=layer.getContext('2d');
+    const source=feed.video;
+    const zoom=Math.max(width/source.videoWidth,height/source.videoHeight);
+    const sw=width/zoom,sh=height/zoom;
+    brush.clearRect(0,0,width,height);
+    brush.drawImage(source,(source.videoWidth-sw)*.5,(source.videoHeight-sh)*.43,sw,sh,0,0,width,height);
+    brush.globalCompositeOperation='destination-in';
+    // The matte runs the full height of the camera composition, with feathered edges.
+    brush.save();
+    brush.translate(width*.52,height*.48);
+    brush.scale(width*.62,height*.77);
+    const feather=brush.createRadialGradient(0,0,.22,0,0,.94);
+    feather.addColorStop(0,'#000');feather.addColorStop(.54,'#000e');feather.addColorStop(.76,'#0007');feather.addColorStop(1,'#0000');
+    brush.fillStyle=feather;brush.fillRect(-2,-2,4,4);
+    brush.restore();
+    brush.globalCompositeOperation='source-over';
+    ctx.drawImage(layer,x,y,w,h);
   }
   function studioBackdrop(feed,x,y,w,h) {
+    ctx.save();
+    ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     rectangle(x,y,w,h,'#122926');
-    crop(titleArt,x,y,w,h);
-    const shade=ctx.createLinearGradient(x,y,x,y+h);
-    shade.addColorStop(0,'#061b1e49');
-    shade.addColorStop(.55,'#071c1e19');
-    shade.addColorStop(1,'#061518d9');
-    rectangle(x,y,w,h,shade);
+    crop(titleArt,x-3,y-2,w+6,h+4);
+    const ambient=ctx.createLinearGradient(x,y,x+w,y+h);
+    ambient.addColorStop(0,'#0818229c');ambient.addColorStop(.47,'#09242a18');ambient.addColorStop(1,'#0c182bbc');
+    rectangle(x,y,w,h,ambient);
+    const halo=ctx.createRadialGradient(x+w*.49,y+h*.35,h*.03,x+w*.49,y+h*.35,h*.78);
+    halo.addColorStop(0,'#75cbf735');halo.addColorStop(.70,'#4ba7c919');halo.addColorStop(1,'#0a1f2e00');
+    rectangle(x,y,w,h,halo);
     const person=feed.virtual?.paint(now());
-    if (person) contain(person,x,y,w,h);
-    else {
-      const insetWidth=Math.min(w*.55,h*1.04);
-      const insetHeight=h*.65;
-      const left=x+(w-insetWidth)/2, top=y+(h-insetHeight)*.46;
-      rectangle(left-2,top-2,insetWidth+4,insetHeight+4,'#67c9b8');
-      if (!crop(feed.video,left,top,insetWidth,insetHeight)) rectangle(left,top,insetWidth,insetHeight,'#132b2c');
-    }
-    const labelHeight=Math.max(16,Math.min(31,h*.15));
-    const labelWidth=Math.min(w*.8,labelHeight*7.7);
-    const left=x+Math.min(13,w*.05),top=y+h-labelHeight-Math.min(11,h*.07);
-    rectangle(left,top,labelWidth,labelHeight,'#0b292dec');
-    rectangle(left,top,4,labelHeight,'#f8d72e');
-    fill('O’LEARYS  /  KARLSTAD',left+10,top+labelHeight*.66,
-      '900 '+Math.round(labelHeight*.49)+'px Bahnschrift, Segoe UI, sans-serif','#f7fcfc',labelWidth-15);
-    fill('STUDIO',x+9,y+19,'900 11px Segoe UI, sans-serif','#fce287');
+    if (person) paintSubject(person,x,y,w,h);
+    else softCamera(feed,x,y,w,h);
+    const desk=ctx.createLinearGradient(x,y+h*.68,x,y+h);
+    desk.addColorStop(0,'#061b2300');desk.addColorStop(.56,'#091d2855');desk.addColorStop(1,'#071823f2');
+    rectangle(x,y+h*.68,w,h*.32,desk);
+    const deskY=y+h*.925;
+    ctx.beginPath();ctx.moveTo(x,deskY+h*.033);ctx.quadraticCurveTo(x+w*.38,deskY-h*.012,x+w,deskY+h*.028);
+    ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();
+    const gloss=ctx.createLinearGradient(x,deskY,x,y+h);
+    gloss.addColorStop(0,'#294c58e8');gloss.addColorStop(.2,'#183843ef');gloss.addColorStop(1,'#0c202a');
+    ctx.fillStyle=gloss;ctx.fill();
+    ctx.beginPath();ctx.moveTo(x,deskY+h*.033);ctx.quadraticCurveTo(x+w*.38,deskY-h*.012,x+w,deskY+h*.028);
+    ctx.strokeStyle='#7ededa78';ctx.lineWidth=1;ctx.stroke();
+
+    const labelHeight=Math.max(14,Math.min(27,h*.12));
+    const labelWidth=Math.min(w*.75,labelHeight*8.15);
+    const left=x+Math.min(17,w*.05),top=y+h-labelHeight-Math.min(11,h*.051);
+    ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left+labelWidth,top);ctx.lineTo(left+labelWidth-7,top+labelHeight);
+    ctx.lineTo(left,top+labelHeight);ctx.closePath();ctx.fillStyle='#132937e8';ctx.fill();
+    rectangle(left,top,3,labelHeight,'#f1ce78');
+    fill('O’LEARYS  /  KARLSTAD',left+8,top+labelHeight*.66,
+      '900 '+Math.round(labelHeight*.49)+'px Bahnschrift, Segoe UI, sans-serif','#f7fcfc',labelWidth-17);
+    fill('STUDIO',left,y+Math.min(23,h*.14),'900 11px Segoe UI, sans-serif','#f3d683');
+    ctx.restore();
   }
   function cameraFeed(x,y,w,h) {
     const inputs = visibleCamera();
@@ -1100,8 +1141,8 @@ function createStudio(media, message, {mobile = false} = {}) {
     rectangle(0,0,w,h,'#07161b');
     crop(titleArt,0,0,w,h);
     rectangle(0,0,w,h,'#06171cd9');
-    if (bonus) {
-      drawBonus(bonus);
+    if (footballView) {
+      drawFootball(footballView());
     } else if (fullFilm) {
       crop(openingFilm,0,56,w,418);
       const shade = ctx.createLinearGradient(0,0,w,0);
@@ -1157,8 +1198,8 @@ function createStudio(media, message, {mobile = false} = {}) {
     fill('DESTINATION GAME NIGHT',350,35,'900 25px Bahnschrift, sans-serif');
     fill(recording() ? '' : 'FÖRHANDSVISNING',815,32,'700 12px Segoe UI, sans-serif','#9fbfbe');
     rectangle(26,472,972,2,'#2c9b87');
-    (bonus?.teams || teams()).forEach((team,i)=>{
-      const x=26+i*245, a=bonus ? null : current.answers[team.id];
+    teams().forEach((team,i)=>{
+      const x=26+i*245, a=footballView ? null : current.answers[team.id];
       rectangle(x,484,237,68,'#0f343e');
       rectangle(x,484,4,68,team.color);
       fill(team.name,x+12,510,'800 17px Segoe UI, sans-serif','#fff',169);
@@ -1173,40 +1214,25 @@ function createStudio(media, message, {mobile = false} = {}) {
       }
     }
   }
-  function drawBonus(view) {
-    const pitch = {x:26,y:76,w:592,h:372};
-    for (let i=0;i<8;i++) rectangle(pitch.x+i*74,pitch.y,74,pitch.h,i%2 ? '#20563e' : '#184735');
-    ctx.strokeStyle='#c2dfbe';
-    ctx.lineWidth=2;
-    ctx.strokeRect(54,101,536,322);
-    ctx.strokeRect(54,193,85,138);
-    ctx.strokeRect(505,193,85,138);
-    ctx.strokeRect(590,225,17,74);
-    ctx.beginPath();
-    ctx.moveTo(322,101);ctx.lineTo(322,423);
-    ctx.stroke();
-    ctx.beginPath();ctx.arc(322,262,44,0,2*Math.PI);ctx.stroke();
-    const replay = view.replay;
-    const passY = [193,262,331][replay?.pass] ?? 262;
-    const shotY = [233,262,291][replay?.shot] ?? 262;
-    const players = [[162,262],[365,[193,262,331][replay?.block] ?? 301],[439,passY],[553,[233,262,291][replay?.save] ?? 262]];
-    for (const team of view.teams) {
-      const [x,y]=players[(team.id-view.round+4)%4];
-      ctx.fillStyle=team.color;ctx.beginPath();ctx.arc(x,y,17,0,2*Math.PI);ctx.fill();
-      fill(String(team.id+1),x-5,y+5,'900 15px Segoe UI, sans-serif','#13271a');
+  function drawFootball(view) {
+    const {fixture,order,result,surface,contestant}=view;
+    const scoreboard=[0,1].map(side=>result.score[order.indexOf(side)]).join(' – ');
+    crop(surface,26,81,635,357);
+    rectangle(26,81,635,2,'#829fb8');
+    rectangle(38,93,207,31,'#101d2eea');
+    rectangle(38,93,47,31,'#274470');
+    fill(result.phase==='finished'?'SLUT':result.minute+'′',47,115,'900 15px Bahnschrift, sans-serif','#fff',33);
+    fill(fixture.short[0]+'   '+scoreboard+'   '+fixture.short[1],94,115,'900 15px Bahnschrift, sans-serif','#f7da82',147);
+    if(result.phase==='replay'||result.event.startsWith('Mål')){
+      rectangle(245,382,204,36,'#10233aee');
+      fill((result.phase==='replay'?'REPRIS · ':'')+result.event,254,406,'900 16px Bahnschrift, sans-serif','#fff4ba',184);
     }
-    const progress = replay ? Math.min(1,Math.max(0,(now()-view.started)/1900)) : 0;
-    const middle = replay?.pass === null ? 162 : replay?.result === 'block' ? 365 : 439;
-    const end = replay?.result === 'goal' ? 598 : replay?.result === 'save' ? 553 : middle;
-    const endY = end > middle ? shotY : passY;
-    const first = Math.min(1,progress*2);
-    const second = Math.max(0,progress*2-1);
-    ctx.fillStyle='#fff';ctx.beginPath();
-    ctx.arc(162+(middle-162)*first+(end-middle)*second,262+(passY-262)*first+(endY-passY)*second,6,0,2*Math.PI);ctx.fill();
-    cameraFeed(634,76,364,228);
-    fill('SPELA ANFALLET · '+(view.round+1)+' AV 4',635,342,'900 20px Bahnschrift, sans-serif','#ffdc1d',360);
-    const title = ({goal:'MÅL!',save:'RÄDDNING!',block:'BRYTNING!',miss:'INGET AVSLUT'})[replay?.result];
-    fill(progress>=.92 ? title : replay ? 'REPRIS' : 'LAGEN VÄLJER',635,397,'900 38px Bahnschrift, sans-serif','#fff',360);
+    cameraFeed(677,81,321,199);
+    rectangle(677,292,321,146,'#102331e5');
+    fill('ALLSVENSKAN · OMGÅNG 30',691,320,'900 16px Bahnschrift, sans-serif','#f7da82',290);
+    fill('SLUTOMGÅNGEN',691,360,'900 29px Bahnschrift, sans-serif','#fff',290);
+    fill(contestant || fixture.arena,691,385,'800 16px Segoe UI, sans-serif','#9cd1df',290);
+    fill('Verkligt slutresultat '+fixture.score.join('–'),691,414,'700 14px Segoe UI, sans-serif','#d3e2ea',290);
   }
   function videoFor(url) {
     const video = document.createElement('video');
@@ -1394,7 +1420,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (!phone) await listDevices();
   }
   function makeRecord(stream, mime) {
-    const recorder = new MediaRecorder(stream,{...(mime && {mimeType:mime}),videoBitsPerSecond:mobile ? 1450000 : 2750000,audioBitsPerSecond:96000,...(mime.startsWith('video/webm') && {videoKeyFrameIntervalDuration:950})});
+    const recorder = new MediaRecorder(stream,{...(mime && {mimeType:mime}),videoBitsPerSecond:mobile ? 2550000 : 2950000,audioBitsPerSecond:96000,...(mime.startsWith('video/webm') && {videoKeyFrameIntervalDuration:950})});
     const entry={recorder,chunks:[],error:null};
     entry.done=new Promise(resolve=>{
       recorder.ondataavailable=e=>{if(e.data.size) entry.chunks.push(e.data);};
@@ -1415,7 +1441,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     const webm=['video/webm;codecs=vp8,opus','video/webm'];
     const formats=mobile ? [...mp4,...webm,'video/mp4'] : [...webm,...mp4,'video/mp4'];
     const mime=formats.find(format=>MediaRecorder.isTypeSupported?.(format)) || '';
-    const videoStream=canvas.captureStream(mobile ? 20 : 24);
+    const videoStream=canvas.captureStream(24);
     const tracks=[...videoStream.getVideoTracks(),...mix.stream.getAudioTracks()];
     const stream=new MediaStream(tracks);
     let entry;
@@ -1537,7 +1563,7 @@ function createStudio(media, message, {mobile = false} = {}) {
       panel=document.createElement('section');
       panel.className='panel producer-studio';
       panel.innerHTML=mobile ? `<header><h2>Programbild</h2><b data-monitor role="status"></b></header>
-        <div class="producer-preview"><canvas width="960" height="540" aria-label="Programbilden som spelas in"></canvas></div>
+        <div class="producer-preview"><canvas width="1280" height="720" aria-label="Programbilden som spelas in"></canvas></div>
         <div class="producer-files" data-files aria-label="Färdig programfilm"></div>` : `<header><div><span class="section-kicker">PRODUKTION</span><h2>Kameror, ljud och inspelning</h2></div><b data-monitor role="status"></b></header>
         <div class="producer-preview"><canvas width="1280" height="720" aria-label="Programbilden som spelas in"></canvas></div>
         <div class="producer-input"><label>Kamerakälla <select data-device data-setup aria-label="Kamerakälla"><option value="">Standardkamera</option></select></label><button data-prod="scan" data-setup>Sök kameror</button><button data-prod="connect-a" data-setup>Anslut A</button><button data-prod="connect-b" data-setup>Anslut B</button><button data-prod="test-cameras" data-setup>Prova utan kameror</button><button data-prod="disconnect" data-setup>Koppla från</button></div>
@@ -1612,7 +1638,10 @@ function createStudio(media, message, {mobile = false} = {}) {
     },
     connectPhone: async options => { await connect('A',options); refreshPanel(); },
     disconnectPhone() { disconnectInput('A'); releaseVideo(openingFilm); openingFilm=null; refreshPanel(); },
-    setBonus(view) { bonus=view && {...view,started:now()}; frame(); },
+    setFootball(view) { footballView=view; frame(); },
+    footballCue(event) {
+      if(recording() && audio && event.startsWith('Mål')) broadcastCue(audio,fx,'podium');
+    },
     hasFilm: () => recordings.length>0,
   };
 }
@@ -1832,14 +1861,14 @@ function createStudio(media, message, {mobile = false} = {}) {
     const navigation = role === 'auto'
       ? `<a class="icon-button" href="?view=auto">Till start</a>${view.phase !== 'podium' ? '<button class="icon-button" data-action="skip-demo">Nästa moment ›</button>' : '<button class="icon-button" data-action="start-auto">Spela igen</button>'}`
       : stagePreview ? '<button class="icon-button" data-action="close-stage">Kontrollrum</button>' : '';
-    const bonus = view.phase === 'q3_result' ? '<button class="icon-button attack-button" data-action="attack">Spela anfallet</button>' : '';
+    const bonus = view.phase === 'q3_result' ? '<button class="icon-button attack-button" data-action="attack">Slutomgången</button>' : '';
     return `<div class="screen-controls">${navigation}${bonus}<button class="icon-button" data-action="sound" aria-pressed="${soundEnabled}">${soundEnabled ? 'Ljud på' : 'Slå på ljud'}</button><button class="icon-button" data-action="fullscreen">Helskärm</button></div>`;
   }
   function renderStart() {
     return `<div class="launch"><div class="launch-photo"></div><header class="launch-header">${wordmark()}<span class="pilot-location"><i></i> PILOTSÄNDNING</span></header>
       <main class="launch-body"><p class="launch-kicker">FYRA LAG. EN KVÄLL.</p><h1>DESTINATION<br><em>GAME NIGHT</em><span>.</span></h1>
       <p class="launch-deck">Hitta den hemliga staden. Ta sedan poäng i sport, geografi, allmänbildning och aktualiteter.</p>
-      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a><a href="attack/index.html?v=relay1">Spela anfallet <b>↗</b></a><a href="?view=studio">Spela in på mobilen <b>↗</b></a></div>
+      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a><a href="football/index.html?v=match1">Slutomgången <b>↗</b></a><a href="?view=studio">Spela in på mobilen <b>↗</b></a></div>
       <small class="launch-length">Automatisk visning · 2 min 26 sek</small></main>
       <footer class="launch-foot"><a class="credits-link" href="?view=filmcredits">Filmklipp och källor</a><a href="?view=trailer">Se trailern <b>↗</b></a></footer></div>`;
   }
@@ -1944,7 +1973,7 @@ function createStudio(media, message, {mobile = false} = {}) {
       <div class="host-grid"><main class="host-main"><section class="panel show-panel"><div class="panel-top"><div><span class="section-kicker">AKTUELLT MOMENT</span><h2>${esc(statusText())}</h2></div>${timerMarkup()}</div>
       <div class="current-card"><div class="current-icon">✦</div><div><span>${view.card ? esc(view.card.label + ' · ' + view.card.category) : lobby ? 'STUDION ÄR REDO' : 'TACK FÖR SPELET'}</span><strong>${view.card ? esc(view.card.clue || view.card.question) : lobby ? 'När alla är på plats kan showen börja.' : 'Resultatet visas på storbilden.'}</strong>${view.card?.source ? `<a class="answer-source" href="${esc(view.card.source)}" target="_blank" rel="noopener">Källa till facit ↗</a>` : ''}</div></div>
       ${view.card ? `<div class="host-options">${view.card.options.map((o,i)=>`<span><b>${letters[i]}</b> ${esc(o)}</span>`).join('')}</div>` : ''}<div class="control-row">${exportButton}${next ? `<button class="button primary" data-action="next" ${view.paused ? 'disabled' : ''}>${esc(next)}</button>` : ''}${lobby ? '<button class="button secondary" data-action="intro">Spela vinjett</button>' : ''}${showReveal ? '<button class="button secondary" data-action="reveal">Avslöja nu</button>' : ''}
-      ${view.phase === 'q3_result' ? '<button class="button secondary attack-button" data-action="attack">Spela anfallet</button>' : ''}
+      ${view.phase === 'q3_result' ? '<button class="button secondary attack-button" data-action="attack">Slutomgången</button>' : ''}
       ${isTimed(view) ? `<button class="button secondary" data-action="${view.paused ? 'resume' : 'pause'}">${view.paused ? 'Fortsätt' : 'Pausa'}</button><button class="button secondary" data-action="extend">+30 sek</button>` : ''}</div>
       <p class="helper">${isTimed(view) ? `${activeCount} av 4 lag har låst. Välj nästa moment när lagen är redo.` : 'Starta showen för att spela vinjetten och öppna första ledtråden.'}</p></section>
       <div data-production></div>${addressesMarkup()}
@@ -2091,14 +2120,14 @@ function createStudio(media, message, {mobile = false} = {}) {
     } catch (_) { soundEnabled = false; }
   }
   function openAttack() {
-    const url = new URL('attack/index.html?v=relay1', location.href);
+    const url = new URL('football/index.html?v=match1', location.href);
     view.teams.forEach(team => url.searchParams.append('lag', team.name));
     const modal = document.createElement('dialog');
     modal.className = 'attack-dialog';
-    modal.setAttribute('aria-label', 'Spela anfallet');
+    modal.setAttribute('aria-label', 'Slutomgången');
     modal.innerHTML = '<header><button class="icon-button" autofocus>Fortsätt quizet</button></header>';
     const frame = document.createElement('iframe');
-    frame.title = 'Spela anfallet';
+    frame.title = 'Slutomgången';
     frame.allow = 'autoplay; clipboard-write; web-share';
     frame.src = url.href;
     modal.append(frame);
@@ -2171,7 +2200,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (role === 'trailer') { renderTrailer(); return; }
     if (role === 'studio') {
       try {
-        const {openMobileStudio}=await import('./studio/mobile.js?v=studio-bg1');
+        const {openMobileStudio}=await import('./studio/mobile.js?v=studio-football2');
         openMobileStudio(app,createStudio);
       } catch {
         app.innerHTML='<main class="panel"><h1>Mobilstudion kunde inte laddas</h1><a href="?view=studio">Prova igen</a> · <a href="?view=auto">Till TV-demon</a></main>';

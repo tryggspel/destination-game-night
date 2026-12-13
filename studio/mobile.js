@@ -1,12 +1,11 @@
-import {createVirtualCamera} from './background.js';
-import {createMatch, LANES, lockPick, resolveRound, roleIndex, ROLES, startRound} from '../attack/rules.js';
+import {createVirtualCamera} from './background.js?v=smooth-studio1';
+import {FIXTURES} from '../football/data.js';
 
 const QUESTIONS_MS = 15_000;
 const MIN_QUESTION_MS = 6100;
 const escape = text => String(text).replace(/[&<>"']/g, char => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;',
 })[char]);
-const bonusResults = {goal:'Mål!',save:'Räddning!',block:'Brytning!',miss:'Inget avslut'};
 
 export function openMobileStudio(app, createStudio) {
   const stylesheet=document.createElement('link');
@@ -19,12 +18,14 @@ export function openMobileStudio(app, createStudio) {
       <a href="?view=auto">Destination Game Night</a></header>
     <div class="mobile-header"><h1>Mobilstudion</h1><p>Spela själv eller med fyra lag i studion. Programbilden, kameran och resultatet blir en film.</p></div>
     <section class="mobile-play" data-mobile-play></section>
+    <section class="dgn-football mobile-football" data-mobile-football hidden></section>
     <p class="mobile-notice" data-mobile-notice role="status" hidden></p>
     <div data-mobile-production></div>
   </main>`;
   const controls=app.querySelector('[data-mobile-play]');
   const notice=app.querySelector('[data-mobile-notice]');
   const production=app.querySelector('[data-mobile-production]');
+  const footballPanel=app.querySelector('[data-mobile-football]');
   let state=DGN.create(['Ditt lag','Nord','Syd','Väst']);
   let step='setup';
   let playMode='solo';
@@ -39,15 +40,18 @@ export function openMobileStudio(app, createStudio) {
   let stageTimer;
   let selectionTimer;
   let advanceAllowed=0;
-  let bonus;
+  let football;
+  let footballResult;
+  let footballRound=0;
+  let footballScores=[];
   let wakeLock;
   const studio=createStudio(path=>path, showNotice, {mobile:true});
   studio.mount(production);
   studio.update(DGN.view(state,0));
   const backdropText={
-    idle:'', loading:'Förbereder personfriläggning… Kameran visas i en studioruta under tiden.',
+    idle:'', loading:'Förbereder personfriläggning… Kameran tonas in i studion under tiden.',
     ready:'Studiobakgrunden är aktiv och följer med i programfilen.',
-    fallback:'Personfriläggningen är inte tillgänglig. Kameran visas i en studioruta i programfilen.',
+    fallback:'Personfriläggningen är inte tillgänglig. Kameran tonas in i programbilden.',
   };
   const preparingBackdrop=()=>backdrop && cameraReady && backdropState==='loading';
   const startLabel=()=>preparingBackdrop()?'Förbereder studion…':cameraReady?'Spela och spela in':'Spela in utan kamera';
@@ -93,12 +97,11 @@ export function openMobileStudio(app, createStudio) {
         <button class="mobile-primary" data-mobile="start" ${busy||preparingBackdrop()?'disabled':''}>${busy?'Förbereder…':startLabel()}</button>`;
     } else if (step==='intro') html='<h2>Vinjett</h2><p>Inspelningen är igång. Första ledtråden kommer strax.</p>';
     else if (step==='bonus') {
-      const role=ROLES[roleIndex(activeTeam-1,bonus.round)];
-      html=bonus.replay ?
-        `<p class="mobile-kicker">Spela anfallet · Anfall ${bonus.round+1}/4</p><h2>${bonusResults[bonus.replay.result]}</h2>
-          <p>${realTeams()?bonus.teams.map(team=>escape(team.name)+' '+team.score+' p').join(' · '):'Bonuspoäng för ditt lag · '+bonus.teams[0].score}</p><button class="mobile-primary" data-mobile="bonus-next" ${now<advanceAllowed?'disabled':''}>Fortsätt</button>` :
-        `<p class="mobile-kicker">Spela anfallet · Anfall ${bonus.round+1}/4</p><h2>${role.title}</h2>${realTeams()?`<strong>${escape(ownLabel())} · ${Object.keys(bonus.picks).length}/4 klara</strong>`:''}<p>${role.prompt}</p>
-          ${choiceButtons(LANES)}<button class="mobile-primary" data-mobile="bonus-lock" ${chosen===null?'disabled':''}>Lås draget</button>`;
+      const current=realTeams()?state.teams[footballRound].name+' · anfall '+(footballRound+1)+'/4':'Spela som IK Sirius';
+      html=`<p class="mobile-kicker">Slutomgången · ${escape(current)}</p><h2>${footballResult?'Anfallet är klart':'Guldet på spel'}</h2>
+      ${footballResult ? `<p>${escape(footballScores.map(x=>x.name+' '+x.points+' p').join(' · '))}</p>
+        <button class="mobile-primary" data-mobile="football-next">${realTeams()&&footballRound<3?'Nästa lag':'Fortsätt quizet'}</button>`
+        : '<p>Styr på planen och håll inne Skjut för mer kraft.</p><button data-mobile="football-skip">Fortsätt till quizet</button>'}`;
     } else if (view.phase==='podium' || step==='saved') {
       const ranking=[...state.teams].sort((a,b)=>b.score-a.score);
       const winner=ranking.filter(team=>team.score===ranking[0].score).map(team=>escape(team.name)).join(' & ');
@@ -127,7 +130,7 @@ export function openMobileStudio(app, createStudio) {
       html=`<p class="mobile-kicker">${destination?'Resmålet är avslöjat':'Facit'}</p><h2>${escape(card.options[card.correct])}</h2>
         ${card.fact?`<p>${escape(card.fact)}</p>`:''}
         <p>${realTeams()?view.teams.map(team=>escape(team.name)+' '+team.score+' p').join(' · '):'Ditt lag · '+view.teams[0].score+' poäng'}</p>
-        <button class="mobile-primary" data-mobile="${view.phase==='q3_result'?'bonus':'next'}" ${busy||now<advanceAllowed?'disabled':''}>${view.phase==='q3_result'?'Spela anfallet':'Nästa moment'}</button>`;
+        <button class="mobile-primary" data-mobile="${view.phase==='q3_result'?'bonus':'next'}" ${busy||now<advanceAllowed?'disabled':''}>${view.phase==='q3_result'?'Spela Slutomgången':'Nästa moment'}</button>`;
     }
     const focus=document.activeElement?.dataset.mobile;
     controls.innerHTML=html || '<p>Förbereder nästa scen…</p>';
@@ -152,6 +155,7 @@ export function openMobileStudio(app, createStudio) {
     clearTimeout(stageTimer);
     clearTimeout(selectionTimer);
     if (studio.recording()) await studio.stop();
+    closeFootball();
     studio.disconnectPhone();
     step=studio.hasFilm()?'saved':'stopped';
     wakeLock?.release().catch(()=>{});
@@ -209,34 +213,45 @@ export function openMobileStudio(app, createStudio) {
       render();
     } catch (error) { showNotice(error.message); }
   }
-  function nextBonus() {
-    chosen=null;
-    activeTeam=1;
-    startRound(bonus,Date.now(),false);
-    if (bonus.phase==='finished') {
-      studio.setBonus(null);
-      step='quiz';
-      advance();
-      return;
-    }
-    studio.setBonus(bonus);
-    render();
+  function closeFootball() {
+    studio.setFootball(null);
+    football?.destroy();
+    football=null;
+    footballPanel.hidden=true;
+    footballPanel.replaceChildren();
   }
-  function lockBonus() {
-    if (chosen===null || bonus.phase!=='turn') return;
-    const now=Date.now();
-    if (!lockPick(bonus,activeTeam-1,chosen,bonus.round,now)) return;
-    if (!realTeams()) for (const team of bonus.teams.slice(1)) lockPick(bonus,team.id,Math.floor(Math.random()*3),bonus.round,now);
-    chosen=null;
-    if (!resolveRound(bonus,now)) {
-      activeTeam=bonus.teams.find(team=>!Object.hasOwn(bonus.picks,team.id)).id+1;
-      render();
-      return;
-    }
-    advanceAllowed=now+2900;
-    studio.setBonus(bonus);
-    scheduleRender(advanceAllowed);
+  async function startFootball() {
+    step='bonus';footballResult=null;
     render();
+    closeFootball();
+    footballPanel.hidden=false;
+    footballPanel.innerHTML='<p>Laddar Gamla Ullevi…</p>';
+    const css=new URL('../football/style.css',import.meta.url);
+    if(!document.querySelector('[data-studio-football-style]')){
+      const style=document.createElement('link');
+      style.rel='stylesheet';style.href=css.href;style.dataset.studioFootballStyle='';
+      document.head.append(style);
+    }
+    try {
+      const {mountMatch}=await import('../football/match-ui.js');
+      if(step!=='bonus')return;
+      const name=realTeams()?state.teams[footballRound].name:'Ditt lag';
+      football=mountMatch(footballPanel,{fixture:FIXTURES[0],tv:true,capture:true,contestant:name,
+        onEvent:studio.footballCue,onFinish(view){
+          footballResult=view.result;
+          const points=view.result.score[0]>0?3:view.result.stats[0].on>0?1:0;
+          footballScores.push({name,points});
+          render();
+        },
+      });
+      studio.setFootball(football.view);
+      footballPanel.scrollIntoView({block:'nearest'});
+    } catch {showNotice('3D-planen kunde inte starta här. Fortsätt till quizet.');}
+  }
+  function finishFootball() {
+    closeFootball();
+    step='quiz';
+    advance();
   }
   controls.addEventListener('change',async event=>{
     if (event.target.matches('[data-mobile-mode]')) {
@@ -303,9 +318,12 @@ export function openMobileStudio(app, createStudio) {
       case 'start': await startShow(); break;
       case 'next': await advance(); break;
       case 'lock': placeAnswer(); break;
-      case 'bonus': bonus=createMatch(state.teams.map(t=>t.name));step='bonus';nextBonus();break;
-      case 'bonus-lock': lockBonus();break;
-      case 'bonus-next': nextBonus();break;
+      case 'bonus': footballRound=0;footballScores=[];await startFootball();break;
+      case 'football-next':
+        if(realTeams()&&footballRound<3){footballRound++;await startFootball();}
+        else finishFootball();
+        break;
+      case 'football-skip': finishFootball();break;
     }
   });
   document.addEventListener('visibilitychange',()=>{
@@ -321,6 +339,7 @@ export function openMobileStudio(app, createStudio) {
       if (state.phase==='podium') finalize();
       else {
         clearTimeout(stageTimer);clearTimeout(selectionTimer);
+        closeFootball();
         studio.disconnectPhone();
         step='stopped';render();
       }

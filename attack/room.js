@@ -5,8 +5,8 @@ export {createCode,isRoomCode};
 const PRESENCE_MS = 15_000;
 const HEARTBEAT_MS = 3000;
 
-export function hostRoom(code, names, onState, onStatus) {
-  const match=createMatch(names);
+export function hostRoom(code, names, onState, onStatus, driver=null) {
+  const match=driver?.state || createMatch(names);
   const hostId=createCode();
   const seats=Array.from({length:4},()=>({token:null,client:null}));
   const clients=new Map();
@@ -22,7 +22,7 @@ export function hostRoom(code, names, onState, onStatus) {
     if (client) network?.send(id,hostId,payload,client.key);
   }
   function publish() {
-    const view={...publicView(match,Date.now()),seats:seats.map(connected)};
+    const view={...(driver ? {...match,now:Date.now()} : publicView(match,Date.now())),seats:seats.map(connected)};
     latest={type:'state',view,seq:++serial};
     onState(view);
     for(const [id,client] of clients) if(client.synced) send(id,latest);
@@ -95,7 +95,9 @@ export function hostRoom(code, names, onState, onStatus) {
       if(data.type==='sync') client.synced=true;
       if(data.type==='claim'||data.type==='sync'&&data.seat!==null) claim(id,client,data);
       if(data.type==='sync') publish();
-      if(data.type==='pick'&&client.seat!==null&&seats[client.seat].client===id&&
+      if(driver&&data.type==='control'&&client.seat!==null&&seats[client.seat].client===id&&
+          data.round===match.round) driver.control(client.seat,data.input);
+      if(!driver&&data.type==='pick'&&client.seat!==null&&seats[client.seat].client===id&&
           lockPick(match,client.seat,data.lane,data.round,Date.now())) {
         if(Object.keys(match.picks).length===seats.length)tick();
         else publish();
@@ -103,12 +105,15 @@ export function hostRoom(code, names, onState, onStatus) {
     },onStatus);
     if(closed)network.close();
   })().catch(()=>onStatus('waiting'));
+  driver?.bind(publish);
   publish();
   return {
     start(){
-      if(seats.every(connected)&&startRound(match,Date.now())) {publish();scheduleTurn();}
+      if(!seats.every(connected))return;
+      if(driver)driver.start();
+      else if(startRound(match,Date.now())) {publish();scheduleTurn();}
     },
-    close(){closed=true;clearTimeout(timer);clearInterval(clean);network?.close();},
+    close(){closed=true;clearTimeout(timer);clearInterval(clean);driver?.close();network?.close();},
   };
 }
 
@@ -182,6 +187,7 @@ export function joinRoom(code,onMessage,onStatus) {
   return {
     claim(target){requested=target;send({type:'claim',seat:target,token});},
     pick(lane,turn){if(turn===round)send({type:'pick',lane,round:turn});},
+    control(input,turn){if(turn===round)send({type:'control',input,round:turn});},
     close(){closed=true;clearInterval(pulse);network?.close();},
   };
 }
