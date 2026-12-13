@@ -944,9 +944,13 @@ if (typeof module==='object' && module.exports) module.exports={readWebm,cutWebm
 
 const PE = 'https://www.pexels.com/license/';
 const filmStreet = { file:'assets/film-street.mp4', caption:'GATULIV', title:'Charming Street Scene in Rome', author:'Maurice Supple', source:'https://www.pexels.com/video/charming-street-scene-in-rome-italy-31524454/', license:PE };
+const railwayReference = 'https://holy-finch-5hep.here.now/';
+const railwayFilms = [
+  {file:'assets/rail-cab.mp4', poster:'assets/rail-cab.jpg', caption:'MODELLJÄRNVÄG · FÖRARVY', title:'Tågresan från förarhytten'},
+  {file:'assets/rail-trackside.mp4', poster:'assets/rail-trackside.jpg', caption:'MODELLJÄRNVÄG · LÄNGS SPÅRET', title:'Tågresan sedd från sidan'},
+];
 const filmClues = [
-  filmStreet,
-  {file:'assets/film-street-late.mp4', caption:'STADSLIV', title:'Vibrant Rome Street Scene with Crowds and Architecture', author:'Angie Angela', source:'https://www.pexels.com/video/vibrant-rome-street-scene-with-crowds-and-architecture-40650909/', license:PE},
+  ...railwayFilms,
   {file:'assets/film-trevi.mp4', caption:'FONTÄN', title:'Captivating View of Trevi Fountain', author:'Alberto Escalona', source:'https://www.pexels.com/video/captivating-view-of-trevi-fountain-rome-32175560/', license:PE},
 ];
 const filmArrival = {file:'assets/film-colosseum.mp4', caption:'ROM', title:'The Colosseum in Rome, Italy', author:'8  K', source:'https://www.pexels.com/video/the-colosseum-in-rome-italy-20606536/', license:PE};
@@ -961,7 +965,7 @@ const filmByLeague = {
   'Champions League': {file:'assets/film-ajax.mp4', caption:'AJAX–REAL MADRID 2019 · UPPVÄRMNING', title:'Ajax 1–2 Real Madrid | Behind The Scenes EXCLUSIVE', author:'Real Madrid', source:'https://www.youtube.com/watch?v=DzEo-YC2U34', archive:'https://commons.wikimedia.org/wiki/File:Ajax_v_Real_Madrid_2019.webm', license:'https://creativecommons.org/licenses/by/3.0/', credit:'Real Madrid · CC BY 3.0 · youtu.be/DzEo-YC2U34 · Klippt, utan originalljud'},
   'NHL': {file:'assets/film-ahl.mp4', caption:'GRAND RAPIDS · AHL-ARKIV 2022', title:'Simon Edvinsson empty net goal', author:'WMrapids', source:'https://commons.wikimedia.org/wiki/File:Simon_Edvinsson_empty_net_goal.webm', license:'https://creativecommons.org/publicdomain/zero/1.0/'},
 };
-const filmSources = [...filmClues,filmArrival,...Object.values(filmByLeague),...Object.values(filmByCategory).filter(clip=>clip!==filmStreet)];
+const filmSources = [filmClues[2],filmArrival,...Object.values(filmByLeague),...Object.values(filmByCategory)];
 
 function questionFilm(card) {
   return card.stage ? filmClues[card.stage-1] : filmByLeague[card.category] || filmByCategory[card.reel] || filmByCategory.culture;
@@ -1702,7 +1706,7 @@ function createStudio(media, message) {
       ${result && c.fact ? `<p class="question-fact">${esc(c.fact)}</p>` : ''}
       ${c.stage ? `<div class="clue-dots" aria-label="Poäng per ledtråd">${[30, 20, 10].map((points,i) => `<span class="${i + 1 === c.stage ? 'active' : ''}">${points} P</span>`).join('')}</div>` : ''}
       </section>
-      <section class="screen-choices">${result ? '' : `<div class="clue-film"><video muted loop ${untilOpen() ? 'preload="auto"' : 'autoplay'} playsinline src="${media(clip.file)}" aria-label="${c.stage ? 'Bildledtråd '+c.stage : esc(clip.caption)}"></video><span>${c.stage ? 'BILDLEDTRÅD' : esc(clip.caption)}</span>${clip.credit ? `<small class="clip-credit">Real Madrid · CC BY 3.0</small>` : ''}</div>`}${optionsMarkup(c, false, null)}</section></main>
+      <section class="screen-choices">${result ? '' : `<div class="clue-film"><video muted loop ${untilOpen() ? 'preload="auto"' : 'autoplay'} playsinline src="${media(clip.file)}"${clip.poster ? ` poster="${media(clip.poster)}"` : ''} aria-label="${esc(clip.title)}"></video><span>${c.stage && !clip.poster ? 'BILDLEDTRÅD' : esc(clip.caption)}</span>${clip.credit ? `<small class="clip-credit">Real Madrid · CC BY 3.0</small>` : ''}</div>`}${optionsMarkup(c, false, null)}</section></main>
       ${scoreStrip(result)}${screenControls()}${categoryStinger(c)}</div>`;
   }
   function renderPodiumScreen() {
@@ -1815,7 +1819,7 @@ function createStudio(media, message) {
   function renderFilmCredits() {
     document.body.className = 'screen-view';
     app.innerHTML = `<main class="film-credits"><header>${wordmark()}<a href="?view=auto">Till startsidan ↗</a></header>
-      <h1>Filmklipp och källor</h1><p>Inspelade filmklipp, klippta och omkodade utan originalljud.</p>
+      <h1>Filmklipp och källor</h1><p>${railwayFilms.map(clip=>esc(clip.title)).join(' och ')} är 3D-animationer för spelet, inspirerade av <a href="${railwayReference}" target="_blank" rel="noopener">Railcraft</a>. Övriga klipp visas utan originalljud.</p>
       <ul>${filmSources.map(clip=>`<li><a href="${clip.source}" target="_blank" rel="noopener">${esc(clip.title)}</a><span>${esc(clip.author)} · <a href="${clip.license}" target="_blank" rel="noopener">${filmLicenseName(clip.license)}</a>
       ${clip.archive ? ` · <a href="${clip.archive}" target="_blank" rel="noopener">Arkivkopia</a>` : ''}</span></li>`).join('')}</ul></main>`;
   }
