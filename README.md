@@ -1,8 +1,10 @@
 # Destination Game Night
 
-Spelbar pilotdemo för O’Learys Karlstad med tre resmålsledtrådar och sju frågor, varav fyra om matcher i Champions League, SHL, Allsvenskan och NHL. Välj **Starta TV-demon** för en automatisk visning eller **Spela med fyra lag** för att styra spelet från kontrollrummet.
+Spelbar pilotdemo för O’Learys Karlstad med tre bildledtrådar och sju frågor, varav fyra om matcher i Champions League, SHL, Allsvenskan och NHL. Välj **Starta TV-demon** för automatisk visning eller **Spela med fyra lag** för att styra spelet från kontrollrummet.
 
-De två första resmålsledtrådarna visas över originalanimerade modelljärnvägsklipp från förarhytten och från sidan. Den tredje visar Trevifontänen. [Blender-skriptet](tools/render-railway.py) innehåller modellen och kommandon för att rendera om klippen.
+**Spela anfallet** är en separat bonusmatch som också kan öppnas efter quizets tredje fråga. Välj **Spela själv** på mobilen för att prova alla fyra roller mot datorlag. För fyra lag öppnar producenten **Spela med fyra mobiler** på TV-datorn. Lagen skannar QR-koden och tar varsitt lagnummer. De har 15 sekunder på sig att låsa sina drag. Roller roterar under fyra anfall och bonusmatchen har en egen poängtavla. När ni stänger bonusmatchen kan ni fortsätta quizet.
+
+Matchrummet har ingen inloggning och lever så länge TV-fliken är öppen. PeerJS Cloud förmedlar WebRTC-anslutningar. Svaren hanteras av TV-fliken. Ensamläget kräver ingen matchanslutning. Biblioteken PeerJS 1.5.5 och QR Code Generator 1.4.4 ligger lokalt med licensfiler under `attack/vendor/`.
 
 Producentläget stödjer en eller två kameror och exporterar hela programmet samt en reel per lag. Sidan spelar in och klipper lokalt i webbläsaren. Webbversionen läser filmerna från `assets` när de behövs. Publikljudet kommer från [Riancodgamer på Freesound](https://freesound.org/people/Riancodgamer/sounds/414985/) under CC0. Logotypfilen kommer från [O’Learys Groups pressarkiv](https://www.mynewsdesk.com/se/olearysgroup/images/olearys-logo-cmyk-2758051).
 

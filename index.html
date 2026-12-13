@@ -363,6 +363,12 @@ body{font-family:var(--font)}
 .film-credits ul {display:grid;gap:11px;padding-left:20px}
 .film-credits li span {display:block;margin-top:3px;color:#b4cfcc;font-size:14px}
 .film-credits a {text-decoration:underline;text-underline-offset:3px}
+.attack-button {border-color:#e8f780!important;color:#e8f780!important}
+.attack-dialog {width:min(1120px,100%);height:min(820px,100dvh);max-width:100%;max-height:100%;padding:0;background:#101815;color:#f6f7ed;border:1px solid #469074}
+.attack-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+.attack-dialog::backdrop {background:#06110ce0}
+.attack-dialog header {display:flex;justify-content:flex-end;padding:6px 12px;border-bottom:1px solid #405447}
+.attack-dialog iframe {width:100%;height:100%;border:0}
 </style>
 </head>
 <body>
@@ -944,13 +950,9 @@ if (typeof module==='object' && module.exports) module.exports={readWebm,cutWebm
 
 const PE = 'https://www.pexels.com/license/';
 const filmStreet = { file:'assets/film-street.mp4', caption:'GATULIV', title:'Charming Street Scene in Rome', author:'Maurice Supple', source:'https://www.pexels.com/video/charming-street-scene-in-rome-italy-31524454/', license:PE };
-const railwayReference = 'https://holy-finch-5hep.here.now/';
-const railwayFilms = [
-  {file:'assets/rail-cab.mp4', poster:'assets/rail-cab.jpg', caption:'MODELLJÄRNVÄG · FÖRARVY', title:'Tågresan från förarhytten'},
-  {file:'assets/rail-trackside.mp4', poster:'assets/rail-trackside.jpg', caption:'MODELLJÄRNVÄG · LÄNGS SPÅRET', title:'Tågresan sedd från sidan'},
-];
 const filmClues = [
-  ...railwayFilms,
+  filmStreet,
+  {file:'assets/film-street-late.mp4', caption:'STADSLIV', title:'Vibrant Rome Street Scene with Crowds and Architecture', author:'Angie Angela', source:'https://www.pexels.com/video/vibrant-rome-street-scene-with-crowds-and-architecture-40650909/', license:PE},
   {file:'assets/film-trevi.mp4', caption:'FONTÄN', title:'Captivating View of Trevi Fountain', author:'Alberto Escalona', source:'https://www.pexels.com/video/captivating-view-of-trevi-fountain-rome-32175560/', license:PE},
 ];
 const filmArrival = {file:'assets/film-colosseum.mp4', caption:'ROM', title:'The Colosseum in Rome, Italy', author:'8  K', source:'https://www.pexels.com/video/the-colosseum-in-rome-italy-20606536/', license:PE};
@@ -965,7 +967,7 @@ const filmByLeague = {
   'Champions League': {file:'assets/film-ajax.mp4', caption:'AJAX–REAL MADRID 2019 · UPPVÄRMNING', title:'Ajax 1–2 Real Madrid | Behind The Scenes EXCLUSIVE', author:'Real Madrid', source:'https://www.youtube.com/watch?v=DzEo-YC2U34', archive:'https://commons.wikimedia.org/wiki/File:Ajax_v_Real_Madrid_2019.webm', license:'https://creativecommons.org/licenses/by/3.0/', credit:'Real Madrid · CC BY 3.0 · youtu.be/DzEo-YC2U34 · Klippt, utan originalljud'},
   'NHL': {file:'assets/film-ahl.mp4', caption:'GRAND RAPIDS · AHL-ARKIV 2022', title:'Simon Edvinsson empty net goal', author:'WMrapids', source:'https://commons.wikimedia.org/wiki/File:Simon_Edvinsson_empty_net_goal.webm', license:'https://creativecommons.org/publicdomain/zero/1.0/'},
 };
-const filmSources = [filmClues[2],filmArrival,...Object.values(filmByLeague),...Object.values(filmByCategory)];
+const filmSources = [...filmClues,filmArrival,...Object.values(filmByLeague),...Object.values(filmByCategory).filter(clip=>clip!==filmStreet)];
 
 function questionFilm(card) {
   return card.stage ? filmClues[card.stage-1] : filmByLeague[card.category] || filmByCategory[card.reel] || filmByCategory.culture;
@@ -1475,6 +1477,7 @@ function createStudio(media, message) {
   let localState = null;
   let publicWindow = null;
   let demoAdvance = null;
+  let demoPause = null;
   let manualIntro = 0;
   let producer = null;
   let nextPulse = 0;
@@ -1657,13 +1660,14 @@ function createStudio(media, message) {
     const navigation = role === 'auto'
       ? `<a class="icon-button" href="?view=auto">Till start</a>${view.phase !== 'podium' ? '<button class="icon-button" data-action="skip-demo">Nästa moment ›</button>' : '<button class="icon-button" data-action="start-auto">Spela igen</button>'}`
       : stagePreview ? '<button class="icon-button" data-action="close-stage">Kontrollrum</button>' : '';
-    return `<div class="screen-controls">${navigation}<button class="icon-button" data-action="sound" aria-pressed="${soundEnabled}">${soundEnabled ? 'Ljud på' : 'Slå på ljud'}</button><button class="icon-button" data-action="fullscreen">Helskärm</button></div>`;
+    const bonus = view.phase === 'q3_result' ? '<button class="icon-button attack-button" data-action="attack">Spela anfallet</button>' : '';
+    return `<div class="screen-controls">${navigation}${bonus}<button class="icon-button" data-action="sound" aria-pressed="${soundEnabled}">${soundEnabled ? 'Ljud på' : 'Slå på ljud'}</button><button class="icon-button" data-action="fullscreen">Helskärm</button></div>`;
   }
   function renderStart() {
     return `<div class="launch"><div class="launch-photo"></div><header class="launch-header">${wordmark()}<span class="pilot-location"><i></i> PILOTSÄNDNING</span></header>
       <main class="launch-body"><p class="launch-kicker">FYRA LAG. EN KVÄLL.</p><h1>DESTINATION<br><em>GAME NIGHT</em><span>.</span></h1>
       <p class="launch-deck">Hitta den hemliga staden. Ta sedan poäng i sport, geografi, allmänbildning och aktualiteter.</p>
-      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a></div>
+      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a><a href="attack/">Spela anfallet <b>↗</b></a></div>
       <small class="launch-length">Automatisk visning · 2 min 26 sek</small></main>
       <footer class="launch-foot"><a class="credits-link" href="?view=filmcredits">Filmklipp och källor</a><a href="?view=trailer">Se trailern <b>↗</b></a></footer></div>`;
   }
@@ -1706,7 +1710,7 @@ function createStudio(media, message) {
       ${result && c.fact ? `<p class="question-fact">${esc(c.fact)}</p>` : ''}
       ${c.stage ? `<div class="clue-dots" aria-label="Poäng per ledtråd">${[30, 20, 10].map((points,i) => `<span class="${i + 1 === c.stage ? 'active' : ''}">${points} P</span>`).join('')}</div>` : ''}
       </section>
-      <section class="screen-choices">${result ? '' : `<div class="clue-film"><video muted loop ${untilOpen() ? 'preload="auto"' : 'autoplay'} playsinline src="${media(clip.file)}"${clip.poster ? ` poster="${media(clip.poster)}"` : ''} aria-label="${esc(clip.title)}"></video><span>${c.stage && !clip.poster ? 'BILDLEDTRÅD' : esc(clip.caption)}</span>${clip.credit ? `<small class="clip-credit">Real Madrid · CC BY 3.0</small>` : ''}</div>`}${optionsMarkup(c, false, null)}</section></main>
+      <section class="screen-choices">${result ? '' : `<div class="clue-film"><video muted loop ${untilOpen() ? 'preload="auto"' : 'autoplay'} playsinline src="${media(clip.file)}" aria-label="${c.stage ? 'Bildledtråd '+c.stage : esc(clip.caption)}"></video><span>${c.stage ? 'BILDLEDTRÅD' : esc(clip.caption)}</span>${clip.credit ? `<small class="clip-credit">Real Madrid · CC BY 3.0</small>` : ''}</div>`}${optionsMarkup(c, false, null)}</section></main>
       ${scoreStrip(result)}${screenControls()}${categoryStinger(c)}</div>`;
   }
   function renderPodiumScreen() {
@@ -1768,6 +1772,7 @@ function createStudio(media, message) {
       <div class="host-grid"><main class="host-main"><section class="panel show-panel"><div class="panel-top"><div><span class="section-kicker">AKTUELLT MOMENT</span><h2>${esc(statusText())}</h2></div>${timerMarkup()}</div>
       <div class="current-card"><div class="current-icon">✦</div><div><span>${view.card ? esc(view.card.label + ' · ' + view.card.category) : lobby ? 'STUDION ÄR REDO' : 'TACK FÖR SPELET'}</span><strong>${view.card ? esc(view.card.clue || view.card.question) : lobby ? 'När alla är på plats kan showen börja.' : 'Resultatet visas på storbilden.'}</strong>${view.card?.source ? `<a class="answer-source" href="${esc(view.card.source)}" target="_blank" rel="noopener">Källa till facit ↗</a>` : ''}</div></div>
       ${view.card ? `<div class="host-options">${view.card.options.map((o,i)=>`<span><b>${letters[i]}</b> ${esc(o)}</span>`).join('')}</div>` : ''}<div class="control-row">${exportButton}${next ? `<button class="button primary" data-action="next" ${view.paused ? 'disabled' : ''}>${esc(next)}</button>` : ''}${lobby ? '<button class="button secondary" data-action="intro">Spela vinjett</button>' : ''}${showReveal ? '<button class="button secondary" data-action="reveal">Avslöja nu</button>' : ''}
+      ${view.phase === 'q3_result' ? '<button class="button secondary attack-button" data-action="attack">Spela anfallet</button>' : ''}
       ${isTimed(view) ? `<button class="button secondary" data-action="${view.paused ? 'resume' : 'pause'}">${view.paused ? 'Fortsätt' : 'Pausa'}</button><button class="button secondary" data-action="extend">+30 sek</button>` : ''}</div>
       <p class="helper">${isTimed(view) ? `${activeCount} av 4 lag har låst. Välj nästa moment när lagen är redo.` : 'Starta showen för att spela vinjetten och öppna första ledtråden.'}</p></section>
       <div data-production></div>${addressesMarkup()}
@@ -1819,7 +1824,7 @@ function createStudio(media, message) {
   function renderFilmCredits() {
     document.body.className = 'screen-view';
     app.innerHTML = `<main class="film-credits"><header>${wordmark()}<a href="?view=auto">Till startsidan ↗</a></header>
-      <h1>Filmklipp och källor</h1><p>${railwayFilms.map(clip=>esc(clip.title)).join(' och ')} är 3D-animationer för spelet, inspirerade av <a href="${railwayReference}" target="_blank" rel="noopener">Railcraft</a>. Övriga klipp visas utan originalljud.</p>
+      <h1>Filmklipp och källor</h1><p>Inspelade filmklipp, klippta och omkodade utan originalljud.</p>
       <ul>${filmSources.map(clip=>`<li><a href="${clip.source}" target="_blank" rel="noopener">${esc(clip.title)}</a><span>${esc(clip.author)} · <a href="${clip.license}" target="_blank" rel="noopener">${filmLicenseName(clip.license)}</a>
       ${clip.archive ? ` · <a href="${clip.archive}" target="_blank" rel="noopener">Arkivkopia</a>` : ''}</span></li>`).join('')}</ul></main>`;
   }
@@ -1866,6 +1871,7 @@ function createStudio(media, message) {
       case 'host-lock': await action({ type: 'LOCK', team: Number(button.dataset.team), choice: hostChoices[Number(button.dataset.team)] }); break;
       case 'start-auto': startAuto(); break;
       case 'skip-demo': if (demoAdvance) demoAdvance(); break;
+      case 'attack': openAttack(); break;
       case 'export-video': exportHighlights(view, media, button, toast); break;
       case 'next':
         if (view.phase === 'lobby') {
@@ -1912,6 +1918,27 @@ function createStudio(media, message) {
       soundEnabled = true;
     } catch (_) { soundEnabled = false; }
   }
+  function openAttack() {
+    const url = new URL('attack/', location.href);
+    view.teams.forEach(team => url.searchParams.append('lag', team.name));
+    const modal = document.createElement('dialog');
+    modal.className = 'attack-dialog';
+    modal.setAttribute('aria-label', 'Spela anfallet');
+    modal.innerHTML = '<header><button class="icon-button" autofocus>Fortsätt quizet</button></header>';
+    const frame = document.createElement('iframe');
+    frame.title = 'Spela anfallet';
+    frame.allow = 'autoplay; clipboard-write; web-share';
+    frame.src = url.href;
+    modal.append(frame);
+    modal.querySelector('button').addEventListener('click', () => modal.close());
+    modal.addEventListener('close', () => {
+      modal.remove();
+      demoPause?.(false);
+    }, {once: true});
+    document.body.append(modal);
+    modal.showModal();
+    demoPause?.(true);
+  }
   function startAuto() {
     autoStarted = true; mode = 'local';
     enableSound();
@@ -1937,7 +1964,7 @@ function createStudio(media, message) {
       plan.push([begins+10,'NEXT']);
     });
     plan.push([146,'NEXT']);
-    let index = 0, elapsed = 0, timer;
+    let index = 0, elapsed = 0, timer, due = 0, remaining = null;
     function applyNext(skipping = false) {
       const [seconds,type,team,choice,duration] = plan[index++];
       elapsed = seconds;
@@ -1945,10 +1972,20 @@ function createStudio(media, message) {
       if (type === 'LOCK' && demo.deadline < now) return;
       step({ type, team, choice }, now, duration ? duration*1000 : undefined);
     }
-    function schedule() {
-      if (index === plan.length) { demoAdvance = null; return; }
-      timer = setTimeout(() => { applyNext(); schedule(); }, (plan[index][0] - elapsed)*1000);
+    function schedule(delay = (plan[index]?.[0] - elapsed)*1000) {
+      if (index === plan.length) { demoAdvance = demoPause = null; return; }
+      due = Date.now()+delay;
+      timer = setTimeout(() => { applyNext(); schedule(); }, delay);
     }
+    demoPause = paused => {
+      if (paused) {
+        remaining = Math.max(0, due-Date.now());
+        clearTimeout(timer);
+      } else if (remaining !== null) {
+        schedule(remaining);
+        remaining = null;
+      }
+    };
     demoAdvance = () => {
       clearTimeout(timer);
       const phase = demo.phase;
