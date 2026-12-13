@@ -990,6 +990,7 @@ function createStudio(media, message, {mobile = false} = {}) {
   let audio, fx, mix, mic, questionPulse, pulseIndex = 0;
   let titleArt, logo, roomSound = true, working = false;
   let fxBuffer, bonus, prepared, mediaBin;
+  let virtualEnabled=false, virtualFactory, virtualStatus=()=>{};
   const now = () => performance.now();
   const teams = () => current?.teams || [];
   const recording = () => tape?.mode === 'recording';
@@ -1030,12 +1031,48 @@ function createStudio(media, message, {mobile = false} = {}) {
     const requested = mode === 'auto' ? angle : mode;
     return [camera[requested] ? requested : camera.A ? 'A' : 'B'];
   }
+  function contain(source,x,y,w,h) {
+    const sw=source.videoWidth || source.width,sh=source.videoHeight || source.height;
+    if (!sw || !sh) return;
+    const scale=Math.min(w/sw,h/sh);
+    const width=sw*scale,height=sh*scale;
+    ctx.drawImage(source,x+(w-width)/2,y+h-height,width,height);
+  }
+  function studioBackdrop(feed,x,y,w,h) {
+    rectangle(x,y,w,h,'#122926');
+    crop(titleArt,x,y,w,h);
+    const shade=ctx.createLinearGradient(x,y,x,y+h);
+    shade.addColorStop(0,'#061b1e49');
+    shade.addColorStop(.55,'#071c1e19');
+    shade.addColorStop(1,'#061518d9');
+    rectangle(x,y,w,h,shade);
+    const person=feed.virtual?.paint(now());
+    if (person) contain(person,x,y,w,h);
+    else {
+      const insetWidth=Math.min(w*.55,h*1.04);
+      const insetHeight=h*.65;
+      const left=x+(w-insetWidth)/2, top=y+(h-insetHeight)*.46;
+      rectangle(left-2,top-2,insetWidth+4,insetHeight+4,'#67c9b8');
+      if (!crop(feed.video,left,top,insetWidth,insetHeight)) rectangle(left,top,insetWidth,insetHeight,'#132b2c');
+    }
+    const labelHeight=Math.max(16,Math.min(31,h*.15));
+    const labelWidth=Math.min(w*.8,labelHeight*7.7);
+    const left=x+Math.min(13,w*.05),top=y+h-labelHeight-Math.min(11,h*.07);
+    rectangle(left,top,labelWidth,labelHeight,'#0b292dec');
+    rectangle(left,top,4,labelHeight,'#f8d72e');
+    fill('O’LEARYS  /  KARLSTAD',left+10,top+labelHeight*.66,
+      '900 '+Math.round(labelHeight*.49)+'px Bahnschrift, Segoe UI, sans-serif','#f7fcfc',labelWidth-15);
+    fill('STUDIO',x+9,y+19,'900 11px Segoe UI, sans-serif','#fce287');
+  }
   function cameraFeed(x,y,w,h) {
     const inputs = visibleCamera();
     const cell = (w - (inputs.length-1)*4)/inputs.length;
     inputs.forEach((input,i)=>{
       const left = x+i*(cell+4);
-      if (!crop(camera[input]?.video,left,y,cell,h)) {
+      const feed=camera[input];
+      if (virtualEnabled && feed && !feed.test && feed.video.readyState>=2) {
+        studioBackdrop(feed,left,y,cell,h);
+      } else if (!crop(feed?.video,left,y,cell,h)) {
         crop(titleArt,left,y,cell,h);
         rectangle(left,y,cell,h,'#09191db5');
         fill('DESTINATION GAME NIGHT',left+18,y+48,'800 22px Bahnschrift, sans-serif');
@@ -1044,6 +1081,11 @@ function createStudio(media, message, {mobile = false} = {}) {
         fill('KAM '+input,left+14,y+24,'bold 12px Segoe UI, sans-serif');
       }
     });
+  }
+  function configureBackdrop(feed) {
+    if (!feed || feed.test || (virtualEnabled && feed.virtual)) return;
+    if (virtualEnabled && virtualFactory) feed.virtual=virtualFactory(feed.video,virtualStatus);
+    else {feed.virtual?.close();feed.virtual=null;}
   }
   function frame() {
     if (!ctx) return;
@@ -1227,6 +1269,7 @@ function createStudio(media, message, {mobile = false} = {}) {
   function disconnectInput(input) {
     const feed=camera[input];
     if (!feed) return;
+    feed.virtual?.close();
     feed.stream.getTracks().forEach(track=>track.stop());
     releaseVideo(feed.video);
     delete camera[input];
@@ -1341,6 +1384,7 @@ function createStudio(media, message, {mobile = false} = {}) {
       video.srcObject=stream;
       await video.play();
       camera[input]={stream,video};
+      configureBackdrop(camera[input]);
       updateFilm();
     } catch (error) {
       stream.getTracks().forEach(track=>track.stop());
@@ -1559,6 +1603,13 @@ function createStudio(media, message, {mobile = false} = {}) {
     refreshPanel();
   }
   return { mount, update, recording, start, stop, prepareFilm,
+    setVirtualBackdrop(enabled, factory, status) {
+      virtualEnabled=enabled;
+      virtualFactory=factory;
+      virtualStatus=status;
+      for (const feed of Object.values(camera)) configureBackdrop(feed);
+      frame();
+    },
     connectPhone: async options => { await connect('A',options); refreshPanel(); },
     disconnectPhone() { disconnectInput('A'); releaseVideo(openingFilm); openingFilm=null; refreshPanel(); },
     setBonus(view) { bonus=view && {...view,started:now()}; frame(); },
@@ -2120,7 +2171,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (role === 'trailer') { renderTrailer(); return; }
     if (role === 'studio') {
       try {
-        const {openMobileStudio}=await import('./studio/mobile.js');
+        const {openMobileStudio}=await import('./studio/mobile.js?v=studio-bg1');
         openMobileStudio(app,createStudio);
       } catch {
         app.innerHTML='<main class="panel"><h1>Mobilstudion kunde inte laddas</h1><a href="?view=studio">Prova igen</a> · <a href="?view=auto">Till TV-demon</a></main>';

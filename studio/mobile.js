@@ -1,3 +1,4 @@
+import {createVirtualCamera} from './background.js';
 import {createMatch, LANES, lockPick, resolveRound, roleIndex, ROLES, startRound} from '../attack/rules.js';
 
 const QUESTIONS_MS = 15_000;
@@ -31,6 +32,8 @@ export function openMobileStudio(app, createStudio) {
   let facing='user';
   let microphone=true;
   let cameraReady=false;
+  let backdrop=true;
+  let backdropState='idle';
   let busy=false;
   let chosen=null;
   let stageTimer;
@@ -41,6 +44,24 @@ export function openMobileStudio(app, createStudio) {
   const studio=createStudio(path=>path, showNotice, {mobile:true});
   studio.mount(production);
   studio.update(DGN.view(state,0));
+  const backdropText={
+    idle:'', loading:'Förbereder personfriläggning… Kameran visas i en studioruta under tiden.',
+    ready:'Studiobakgrunden är aktiv och följer med i programfilen.',
+    fallback:'Personfriläggningen är inte tillgänglig. Kameran visas i en studioruta i programfilen.',
+  };
+  const preparingBackdrop=()=>backdrop && cameraReady && backdropState==='loading';
+  const startLabel=()=>preparingBackdrop()?'Förbereder studion…':cameraReady?'Spela och spela in':'Spela in utan kamera';
+  function updateBackdrop(status) {
+    backdropState=status;
+    const badge=controls.querySelector('[data-backdrop-status]');
+    if (badge) badge.textContent=backdropText[status];
+    const start=controls.querySelector('[data-mobile="start"]');
+    if (start && !busy) {
+      start.disabled=preparingBackdrop();
+      start.textContent=startLabel();
+    }
+  }
+  studio.setVirtualBackdrop(backdrop,createVirtualCamera,updateBackdrop);
   const previewIntro=()=>DGN.view(DGN.reduce(state,{type:'INTRO'}),0);
   studio.prepareFilm(previewIntro());
 
@@ -67,7 +88,9 @@ export function openMobileStudio(app, createStudio) {
         <div class="mobile-actions"><button data-mode-camera="user" aria-pressed="${cameraReady && facing==='user'}" ${busy?'disabled':''}>Främre kameran</button>
         <button data-mode-camera="environment" aria-pressed="${cameraReady && facing==='environment'}" ${busy?'disabled':''}>Bakre kameran</button></div>
         <label><input type="checkbox" data-mobile-mic ${microphone?'checked':''} ${busy?'disabled':''}> Spela in mikrofonen</label>
-        <button class="mobile-primary" data-mobile="start" ${busy?'disabled':''}>${busy?'Förbereder…':cameraReady?'Spela och spela in':'Spela in utan kamera'}</button>`;
+        <label><input type="checkbox" data-mobile-background ${backdrop?'checked':''} ${busy?'disabled':''}> Virtuell studiobakgrund</label>
+        <p data-backdrop-status role="status">${backdropText[backdropState]}</p>
+        <button class="mobile-primary" data-mobile="start" ${busy||preparingBackdrop()?'disabled':''}>${busy?'Förbereder…':startLabel()}</button>`;
     } else if (step==='intro') html='<h2>Vinjett</h2><p>Inspelningen är igång. Första ledtråden kommer strax.</p>';
     else if (step==='bonus') {
       const role=ROLES[roleIndex(activeTeam-1,bonus.round)];
@@ -223,6 +246,12 @@ export function openMobileStudio(app, createStudio) {
       render();
       return;
     }
+    if (event.target.matches('[data-mobile-background]')) {
+      backdrop=event.target.checked;
+      studio.setVirtualBackdrop(backdrop,createVirtualCamera,updateBackdrop);
+      if (!backdrop) updateBackdrop('idle');
+      return;
+    }
     if (!event.target.matches('[data-mobile-mic]')) return;
     microphone=event.target.checked;
     if (cameraReady) await connectCamera(facing);
@@ -232,6 +261,7 @@ export function openMobileStudio(app, createStudio) {
     busy=true;
     cameraReady=false;
     facing=nextFacing;
+    updateBackdrop('idle');
     showNotice('');
     render();
     try {
