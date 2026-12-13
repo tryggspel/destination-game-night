@@ -1,0 +1,29 @@
+.mobile-studio-view {background:#0b211e;color:#eef8ec;min-height:100vh}
+.mobile-studio {max-width:760px;margin:auto;padding:0 clamp(14px,4vw,27px) 25px}
+.mobile-masthead {border-bottom:1px solid #416352;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+.mobile-masthead img {object-fit:contain}
+.mobile-masthead a {color:#b4d7c6;font-weight:750;text-decoration:underline;text-underline-offset:3px;font-size:.85rem}
+.mobile-header {margin:16px 0}
+.mobile-header h1 {font-size:clamp(2rem,7vw,3.8rem);line-height:1;margin:0 0 7px;letter-spacing:-.05em}
+.mobile-header p,.mobile-play p {color:#b5d1c5;line-height:1.35;margin:0}
+.mobile-play {display:grid;gap:11px;background:#14332b;border:1px solid #47745f;padding:14px}
+.mobile-play h2,.mobile-studio .producer-studio h2 {margin:0;color:#f5fff5;font-size:clamp(1.26rem,5vw,1.75rem);line-height:1.15}
+.mobile-play button,.mobile-play .mobile-button,.mobile-studio .producer-files button,.mobile-studio .producer-files a {
+  font:750 .97rem/1.2 system-ui,sans-serif;cursor:pointer;min-height:46px;padding:9px 11px;background:#1d4437;
+  border:1px solid #63917b;color:#f5fff5;border-radius:4px;text-align:center;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation
+}
+.mobile-play button:disabled {opacity:.55;cursor:default}
+.mobile-play button[aria-pressed=true] {border-color:#e8f780;background:#354d2b;outline:1px solid #e8f780}
+.mobile-play button.mobile-primary {color:#172315;background:#e8f780;border-color:#e8f780}
+.mobile-actions {display:flex;gap:8px;flex-wrap:wrap}
+.mobile-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.mobile-play .mobile-kicker {font-weight:850;font-size:.78rem;color:#d4e979;display:flex;justify-content:space-between;gap:8px}
+.mobile-notice {background:#46351c;padding:9px 11px;color:#ffe9af}
+.mobile-ranking {list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.mobile-ranking li {display:flex;justify-content:space-between;gap:10px;padding:6px;border-bottom:1px solid #426457}
+.mobile-studio .producer-studio {border-radius:0;margin-top:12px;padding:12px}
+.mobile-studio .producer-files video {display:block;width:100%;aspect-ratio:16/9;background:#080e0c}
+.mobile-studio .producer-files:empty {display:none}
+.mobile-play select {font:inherit;background:#17382e;color:#f5fff5;border:1px solid #63917b;border-radius:4px;padding:8px;min-height:44px}
+.mobile-team-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.mobile-team-tabs button {font-size:.77rem;min-height:40px;padding:5px 2px}

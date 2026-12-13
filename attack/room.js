@@ -1,176 +1,187 @@
 import {createMatch, lockPick, publicView, resolveRound, startRound} from './rules.js';
+import {createCode, identity, isRoomCode, relay} from './relay.js';
+export {createCode,isRoomCode};
 
-const PEER_ROOT = 'dgn-attack-v1-';
-const VALID_ID = /^[a-f0-9]{24}$/;
-export const isRoomCode = code => VALID_ID.test(code || '');
-export const createCode = () => Array.from(
-  crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')
-).join('');
-const send = (connection, data) => {
-  if (connection?.open) connection.send(data);
-};
+const PRESENCE_MS = 15_000;
+const HEARTBEAT_MS = 3000;
 
 export function hostRoom(code, names, onState, onStatus) {
-  const match = createMatch(names);
-  const seats = Array.from({length: 4}, () => ({token: null, active: null}));
-  const clients = new Set();
-  const peer = new Peer(PEER_ROOT + code);
+  const match=createMatch(names);
+  const hostId=createCode();
+  const seats=Array.from({length:4},()=>({token:null,client:null}));
+  const clients=new Map();
+  let network;
   let timer;
+  let serial=0;
+  let latest;
+  let closed=false;
+  const connected=seat=>Boolean(seat.client && (clients.get(seat.client)?.lastSeen||0)>Date.now()-PRESENCE_MS);
 
+  function send(id,payload) {
+    const client=clients.get(id);
+    if (client) network?.send(id,hostId,payload,client.key);
+  }
   function publish() {
-    const view = { ...publicView(match, Date.now()), seats: seats.map(s => Boolean(s.active)) };
+    const view={...publicView(match,Date.now()),seats:seats.map(connected)};
+    latest={type:'state',view,seq:++serial};
     onState(view);
-    for (const connection of clients) send(connection, { type: 'state', view });
+    for(const [id,client] of clients) if(client.synced) send(id,latest);
+  }
+  function tick() {
+    const now=Date.now();
+    if (match.phase==='replay') {
+      if (now>=match.deadline) startRound(match,now);
+    } else resolveRound(match,now);
+    publish();
+    scheduleTurn();
   }
   function scheduleTurn() {
     clearTimeout(timer);
-    timer = setTimeout(tick, Math.max(0, match.deadline-Date.now()));
+    if (match.deadline!==null) timer=setTimeout(tick,Math.max(0,match.deadline-Date.now()));
   }
-  function tick() {
-    const now = Date.now();
-    if (match.phase === 'replay') {
-      if (now >= match.deadline) startRound(match, now);
-    } else resolveRound(match, now);
+  function claim(id,client,data) {
+    if (!Number.isInteger(data.seat)||!seats[data.seat]||!isRoomCode(data.token)) return;
+    const requested=seats[data.seat];
+    if (client.seat!==null &&
+        (client.seat!==data.seat || seats[client.seat].client!==id)) return;
+    if ((requested.token && requested.token!==data.token && (connected(requested)||match.phase!=='lobby')) ||
+        (match.phase!=='lobby'&&!requested.token)) {
+      send(id,{type:'notice',message:'Lagplatsen är upptagen.'});
+    } else {
+      const previous=clients.get(requested.client);
+      if (previous && requested.client!==id) { previous.seat=null; send(requested.client,{type:'replaced'}); }
+      requested.token=data.token;
+      requested.client=id;
+      client.seat=data.seat;
+      send(id,{type:'claimed',seat:data.seat});
+    }
     publish();
-    if (match.deadline !== null) scheduleTurn();
   }
+  const clean=setInterval(()=>{
+    let changed=false;
+    for(const [id,client] of clients) {
+      if (client.lastSeen>Date.now()-PRESENCE_MS) continue;
+      clients.delete(id);
+      if (client.seat!==null&&seats[client.seat].client===id) {seats[client.seat].client=null;changed=true;}
+    }
+    if(changed) publish();
+  },HEARTBEAT_MS);
 
-  peer.on('open', () => { onStatus('ready'); publish(); });
-  peer.on('error', error => onStatus(error.type || 'offline'));
-  peer.on('disconnected', () => {
-    onStatus('reconnecting');
-    if (!peer.destroyed) peer.reconnect();
-  });
-  peer.on('connection', connection => {
-    let seat = null;
-    const drop = () => {
-      clients.delete(connection);
-      if (seat !== null && seats[seat].active === connection) seats[seat].active = null;
-      publish();
-    };
-    connection.on('close', drop);
-    connection.on('error', drop);
-    connection.on('open', () => {
-      if (clients.size >= 24) { connection.close(); return; }
-      clients.add(connection);
-      publish();
-    });
-    connection.on('data', data => {
-      if (!data || !clients.has(connection)) return;
-      if (data.type === 'claim' && seat === null && Number.isInteger(data.seat) &&
-          seats[data.seat] && VALID_ID.test(data.token || '')) {
-        const requested = seats[data.seat];
-        if ((requested.token && requested.token !== data.token &&
-            (requested.active || match.phase !== 'lobby')) || (match.phase !== 'lobby' && !requested.token)) {
-          send(connection, {type: 'notice', message: 'Lagplatsen är upptagen.'});
-          return;
-        }
-        seat = data.seat;
-        const previous = requested.active;
-        requested.token = data.token;
-        requested.active = connection;
-        if (previous !== connection) previous?.close();
-        send(connection, {type: 'claimed', seat});
-        publish();
+  (async()=>{
+    const host=await identity();
+    if(closed)return;
+    network=await relay(code,'host',async (id,hello,decrypt)=>{
+      if(hello){
+        const data=await decrypt();
+        if(data.type!=='hello'||(clients.size>=24&&!clients.has(id)))return;
+        if(!clients.has(id)) clients.set(id,{key:await host.shared(data.key),seat:null,lastSeen:Date.now(),synced:false});
+        network.send(id,hostId,{type:'welcome',key:host.key});
+        return;
       }
-      if (data.type === 'pick' && seat !== null && seats[seat].active === connection &&
-          lockPick(match, seat, data.lane, data.round, Date.now())) {
-        if (Object.keys(match.picks).length === seats.length) tick();
+      const client=clients.get(id);
+      if(!client)return;
+      const data=await decrypt(client.key);
+      client.lastSeen=Date.now();
+      if(data.type==='beat'){
+        if(latest && data.seq<latest.seq) send(id,{...latest,view:{...latest.view,now:Date.now()}});
+        else send(id,{type:'beat'});
+        return;
+      }
+      if(data.type==='bye'){
+        clients.delete(id);
+        if(client.seat!==null&&seats[client.seat].client===id) seats[client.seat].client=null;
+        publish();return;
+      }
+      if(data.type==='sync') client.synced=true;
+      if(data.type==='claim'||data.type==='sync'&&data.seat!==null) claim(id,client,data);
+      if(data.type==='sync') publish();
+      if(data.type==='pick'&&client.seat!==null&&seats[client.seat].client===id&&
+          lockPick(match,client.seat,data.lane,data.round,Date.now())) {
+        if(Object.keys(match.picks).length===seats.length)tick();
         else publish();
       }
-    });
-  });
+    },onStatus);
+    if(closed)network.close();
+  })().catch(()=>onStatus('waiting'));
   publish();
   return {
-    start() {
-      if (seats.every(s => s.active) && startRound(match, Date.now())) {
-        publish();
-        scheduleTurn();
-      }
+    start(){
+      if(seats.every(connected)&&startRound(match,Date.now())) {publish();scheduleTurn();}
     },
-    close() { clearTimeout(timer); peer.destroy(); },
+    close(){closed=true;clearTimeout(timer);clearInterval(clean);network?.close();},
   };
 }
 
-export function joinRoom(code, onMessage, onStatus) {
-  const peer = new Peer();
-  const storageKey = 'dgn-attack-seat:' + code;
-  let saved = null;
-  try { saved = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
-  const token = VALID_ID.test(saved?.token || '') ? saved.token : createCode();
-  let desired = Number.isInteger(saved?.seat) && saved.seat >= 0 && saved.seat < 4 ? saved.seat : null;
-  let connection;
-  let reconnectTimer;
-  let connectTimeout;
-  let closed = false;
-
-  function scheduleReconnect() {
-    if (closed) return;
-    clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(connect, 1800);
-  }
-  function connect() {
-    if (closed || peer.destroyed || peer.disconnected || !peer.id || connection?.open) return;
-    const link = peer.connect(PEER_ROOT + code, {reliable: true, serialization: 'json'});
-    connection = link;
-    clearTimeout(connectTimeout);
-    connectTimeout = setTimeout(() => {
-      if (connection !== link || link.open) return;
-      connection = null;
-      link.close();
-      onStatus('waiting');
-      scheduleReconnect();
-    }, 8500);
-    link.on('open', () => {
-      if (connection !== link) { link.close(); return; }
-      clearTimeout(connectTimeout);
-      onStatus('connected');
-      if (desired !== null) send(link, {type: 'claim', seat: desired, token});
-    });
-    link.on('data', message => {
-      if (connection !== link || !message) return;
-      if (message.type === 'claimed') {
-        desired = message.seat;
-        try { sessionStorage.setItem(storageKey, JSON.stringify({seat: desired, token})); } catch {}
-      } else if (message.type === 'notice') desired = null;
-      onMessage(message);
-    });
-    function lost() {
-      if (connection !== link || closed) return;
-      clearTimeout(connectTimeout);
-      connection = null;
-      onStatus('waiting');
-      link.close();
-      scheduleReconnect();
-    }
-    link.on('close', lost);
-    link.on('error', lost);
-  }
-  peer.on('open', connect);
-  peer.on('error', error => {
-    if (closed) return;
-    if (error.type === 'peer-unavailable') {
-      const previous = connection;
-      connection = null;
-      clearTimeout(connectTimeout);
-      previous?.close();
-    }
+export function joinRoom(code,onMessage,onStatus) {
+  const id=createCode();
+  const storageKey='dgn-attack-seat:'+code;
+  let saved;
+  try {saved=JSON.parse(sessionStorage.getItem(storageKey));} catch {}
+  const token=isRoomCode(saved?.token)?saved.token:createCode();
+  let seat=Number.isInteger(saved?.seat)&&saved.seat>=0&&saved.seat<4?saved.seat:null;
+  let network;
+  let pair;
+  let privateKey;
+  let lastSeen=0;
+  let serial=-1;
+  let closed=false;
+  let synced=false;
+  let ready=false;
+  let round=0;
+  let requested=null;
+  function hello(){if(ready)network?.send('host',id,{type:'hello',key:pair.key});}
+  function send(payload){if(ready&&privateKey)network?.send('host',id,payload,privateKey);}
+  function linkLost(){
+    privateKey=null;
+    synced=false;
+    serial=-1;
     onStatus('waiting');
-    scheduleReconnect();
-  });
-  peer.on('disconnected', () => {
-    if (closed) return;
-    if (!connection?.open) onStatus('waiting');
-    if (!peer.destroyed) peer.reconnect();
-  });
+    hello();
+  }
+  const pulse=setInterval(()=>{
+    if(!ready)return;
+    if(!privateKey || lastSeen<Date.now()-PRESENCE_MS){linkLost();return;}
+    if(!synced)send({type:'sync',seat,token});
+    else if(requested!==null) send({type:'claim',seat:requested,token});
+    else send({type:'beat',seq:serial});
+  },HEARTBEAT_MS);
+  (async()=>{
+    pair=await identity();
+    if(closed)return;
+    network=await relay(code,id,async (_,helloPacket,decrypt)=>{
+      if(helloPacket){
+        const data=await decrypt();
+        if(data.type!=='welcome'||privateKey)return;
+        privateKey=await pair.shared(data.key);
+        lastSeen=Date.now();
+        send({type:'sync',seat,token});
+        return;
+      }
+      if(!privateKey)return;
+      const data=await decrypt(privateKey);
+      lastSeen=Date.now();
+      if(data.type==='beat')return;
+      if(data.type==='state'){
+        if(data.seq<=serial)return;
+        serial=data.seq;
+        round=data.view.round;
+        if(!synced){synced=true;onStatus('connected');}
+      }
+      if(data.type==='claimed'){
+        seat=data.seat;
+        requested=null;
+        try{sessionStorage.setItem(storageKey,JSON.stringify({seat,token}));}catch{}
+      } else if(data.type==='notice'||data.type==='replaced'){seat=null;requested=null;}
+      onMessage(data);
+    },status=>{
+      ready=status==='ready';
+      linkLost();
+    });
+    if(closed)network.close();
+  })().catch(()=>onStatus('waiting'));
   return {
-    claim(seat) { send(connection, {type: 'claim', seat, token}); },
-    pick(lane, round) { send(connection, {type: 'pick', lane, round}); },
-    close() {
-      closed = true;
-      clearTimeout(reconnectTimer);
-      clearTimeout(connectTimeout);
-      peer.destroy();
-    },
+    claim(target){requested=target;send({type:'claim',seat:target,token});},
+    pick(lane,turn){if(turn===round)send({type:'pick',lane,round:turn});},
+    close(){closed=true;clearInterval(pulse);network?.close();},
   };
 }

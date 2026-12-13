@@ -1,5 +1,5 @@
 import {createMatch, LANES, lockPick, publicView, resolveRound, roleIndex, ROLES, ROUND_COUNT, startRound} from './rules.js';
-import {createCode, hostRoom, isRoomCode, joinRoom} from './room.js';
+import {createCode, hostRoom, isRoomCode, joinRoom} from './room.js?v=relay1';
 
 const app = document.querySelector('#app');
 const params = new URLSearchParams(location.search);
@@ -147,6 +147,7 @@ function renderMatch() {
       `<section class="panel"><p class="eyebrow">Lagen gör sina drag</p><h2>Välj riktning</h2>
         <p>Varje lag låser sitt drag på mobilen. TV:n visar sedan hur anfallet slutar.</p>
         <strong class="locked-count">${view.locked.length} av 4 har låst</strong></section>` : phoneControls()}</div>
+    ${mode === 'host' && status !== 'ready' ? '<p role="status">Matchrummet återansluter…</p>' : ''}
     ${mode !== 'join' ? `<div class="footer-actions"><button class="secondary sound" data-action="sound" aria-pressed="${sound}">Ljud ${sound ? 'på' : 'av'}</button></div>` : ''}`;
 }
 function renderFinish() {
@@ -220,7 +221,7 @@ function lockSolo() {
   accept(publicView(soloMatch, now));
 }
 function beginHost() {
-  if (typeof Peer !== 'function') { notice = 'Matchtjänsten kunde inte laddas. Testa Spela själv så länge.'; render(); return; }
+  if (typeof window.mqtt?.connect !== 'function') { notice = 'Matchtjänsten kunde inte laddas. Testa Spela själv så länge.'; render(); return; }
   mode = 'host';
   notice = '';
   roomCode = createCode();
@@ -238,10 +239,11 @@ function beginHost() {
 }
 function beginJoin() {
   mode = 'join';
-  if (typeof Peer !== 'function') { status = 'waiting'; render(); return; }
+  if (typeof window.mqtt?.connect !== 'function') { status = 'waiting'; render(); return; }
   room = joinRoom(code, message => {
     if (message.type === 'claimed') { seat = message.seat; notice = ''; render(); }
-    else if (message.type === 'notice') { notice = message.message; render(); }
+    else if (message.type === 'notice') { seat = null; notice = message.message; render(); }
+    else if (message.type === 'replaced') { seat = null; notice = 'Lagplatsen öppnades på en annan mobil.'; render(); }
     else if (message.type === 'state') accept(message.view);
   }, nextStatus => {
     status = nextStatus;

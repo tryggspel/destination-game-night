@@ -6,7 +6,7 @@ export const ROLES = [
   { title: 'Målvakt', prompt: 'Vilket hörn täcker ni?', verb: 'RÄDDNING' },
 ];
 export const LANES = ['Vänster', 'Mitten', 'Höger'];
-export const DECISION_MS = 15_000;
+export const DECISION_MS = 20_000;
 export const REPLAY_MS = 4_000;
 export const ROUND_COUNT = 4;
 
