@@ -285,7 +285,7 @@ function phone(code){
 }
 async function trailer(){
  enable();clear();const session=serial;
- root.innerHTML='<section class="stage"><div class="feed"><canvas></canvas><div class="top">'+back+'<button data-full>Helskärm</button></div></div></section>';
+ root.innerHTML='<section class="stage"><div class="feed"><canvas></canvas><div class="top">'+back+'<a class="btn quiet" href="straffduellen.mp4">Öppna MP4</a><button data-full>Helskärm</button></div></div></section>';
  const music=new Audio('music.m4a');
  const playback=music.play().catch(()=>{});
  dispose=()=>music.pause();
@@ -308,7 +308,14 @@ root.addEventListener('click',e=>{
  if('info'in d)info();
  if('tv'in d)setup();
  if('tab'in d){const inSetup=Boolean($('.seats'));if(inSetup)saveNames();sport=+d.tab;inSetup?setup():menu()}
- if('film'in d)trailer();
+ if('film'in d){
+  const turn=serial+1;
+  trailer().catch(()=>{
+   if(serial!==turn)return;
+   clear();
+   root.innerHTML='<section class="page stack">'+back+'<h2>Spela filmen</h2><video controls playsinline preload="metadata" style="width:100%;max-height:68dvh" src="straffduellen.mp4"></video><a href="straffduellen.mp4">Öppna MP4 direkt</a></section>';
+  });
+ }
  if('solo'in d)host('solo');
  if('host'in d)host('remote');
  if('local'in d)host('local');

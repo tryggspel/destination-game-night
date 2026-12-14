@@ -39,7 +39,7 @@ header .quiet,button.quiet{background:#0514188a;border:1px solid #ffffff44;font-
 .feed{position:relative;width:min(100vw,177.778dvh);aspect-ratio:16/9}
 canvas{display:block;width:100%;height:auto;touch-action:none}
 .top{position:absolute;top:3%;left:39%;right:24%;display:flex;gap:.5em;justify-content:center;align-items:center}
-.top button{font-size:clamp(13px,1vw,28px);padding:.65em .9em;background:#07171bd9}
+.top button,.top .btn{font-size:clamp(13px,1vw,28px);padding:.65em .9em;background:#07171bd9}
 .clock{font:800 clamp(21px,2.25vw,54px)/1 var(--cond);color:var(--gold);text-shadow:0 2px 6px #000}
 .call{position:absolute;bottom:15%;left:4%;padding:1vw 1.4vw;background:#02141bec;border-left:.3em solid var(--mint);max-width:32%;font:800 2vw/1.05 var(--cond);text-transform:uppercase}
 .call small{margin-bottom:.4em;font-size:.62em}.call[hidden],.pad[hidden],[hidden]{display:none!important}
