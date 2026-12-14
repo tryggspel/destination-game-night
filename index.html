@@ -364,7 +364,7 @@ body{font-family:var(--font)}
 .film-credits li span {display:block;margin-top:3px;color:#b4cfcc;font-size:14px}
 .film-credits a {text-decoration:underline;text-underline-offset:3px}
 .attack-button {border-color:#e8f780!important;color:#e8f780!important}
-.attack-dialog {width:min(1120px,100%);height:min(820px,100dvh);max-width:100%;max-height:100%;padding:0;background:#101815;color:#f6f7ed;border:1px solid #469074}
+.attack-dialog {width:100%;height:100dvh;max-width:100%;max-height:100%;padding:0;background:#101815;color:#f6f7ed;border:1px solid #469074}
 .attack-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
 .attack-dialog::backdrop {background:#06110ce0}
 .attack-dialog header {display:flex;justify-content:flex-end;padding:6px 12px;border-bottom:1px solid #405447}
@@ -545,6 +545,16 @@ body{font-family:var(--font)}
         s.lastEvent = 'extend';
         addLog(s, 'extend', {}, now);
         break;
+      case 'SHOOTOUT': {
+        const points=action.scores;
+        if(s.phase!=='q3_result'||s.strike||!Array.isArray(points)||points.length!==4||
+           !points.every(p=>Number.isInteger(p)&&p>=0&&p<=20&&p%5===0)) fail('Straffpoängen kan inte registreras igen.');
+        s.strike={};
+        s.teams.forEach((team,i)=>{team.score+=points[i];s.strike[team.id]=points[i];});
+        addLog(s,'shootout',{points},now);
+        s.lastEvent='shootout';
+        break;
+      }
       case 'ADJUST': {
         const team = s.teams.find(t => t.id === Number(action.team));
         const delta = Number(action.delta);
@@ -605,7 +615,8 @@ body{font-family:var(--font)}
       const def = round === 'destination' ? DESTINATION : questions[round];
       return { label: round === 'destination' ? 'RESMÅLET' : def.label, answer: def.options[def.correct], points: s.awards[round] };
     });
-    return { version: s.version, revision: s.revision, phase: s.phase, paused: s.paused, deadline: s.deadline, remaining: s.remaining, opensAt: s.opensAt, phaseAt: s.phaseAt, highlights,
+    if(s.strike) highlights.splice(Math.min(4,highlights.length),0,{label:'STRAFFDUELLEN',answer:'Bonuspoäng',points:s.strike});
+    return { strike:s.strike, version: s.version, revision: s.revision, phase: s.phase, paused: s.paused, deadline: s.deadline, remaining: s.remaining, opensAt: s.opensAt, phaseAt: s.phaseAt, highlights,
       teams: s.teams.map(t => ({ ...t })), answers, card, lastEvent: s.lastEvent, eventAt: s.eventAt || 0, serverNow: Number.isFinite(now) ? now : Date.now() };
   }
   function nextLabel(s) {
@@ -982,6 +993,7 @@ function filmLicenseName(url) {
 'use strict';
 
 function createStudio(media, message, {mobile = false} = {}) {
+  const uhd=new URLSearchParams(location.search).get('uhd')==='1';
   const camera = {};
   const recordings = [];
   const clips = new Map();
@@ -1215,6 +1227,20 @@ function createStudio(media, message, {mobile = false} = {}) {
     }
   }
   function drawFootball(view) {
+    if(view.strike){
+      if(view.surface?.width>1)crop(view.surface,26,81,635,357);
+      else {
+        rectangle(26,81,635,357,'#031419');
+        fill('STRAFFDUELLEN',58,258,'900 59px Bahnschrift, sans-serif','#66ffd3',570);
+        fill(view.label,58,309,'800 28px Segoe UI, sans-serif','#ffffff',570);
+      }
+      cameraFeed(677,81,321,199);
+      rectangle(677,292,321,146,'#04161c');
+      fill('DESTINATION GAME NIGHT',691,324,'900 16px Bahnschrift, sans-serif','#66ffd3',290);
+      fill('STRAFFDUELLEN',691,364,'900 29px Bahnschrift, sans-serif','#fff',290);
+      fill(view.label,691,407,'800 18px Segoe UI, sans-serif','#e2f5ee',290);
+      return;
+    }
     const {fixture,order,result,surface,contestant}=view;
     const scoreboard=[0,1].map(side=>result.score[order.indexOf(side)]).join(' – ');
     crop(surface,26,81,635,357);
@@ -1420,7 +1446,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (!phone) await listDevices();
   }
   function makeRecord(stream, mime) {
-    const recorder = new MediaRecorder(stream,{...(mime && {mimeType:mime}),videoBitsPerSecond:mobile ? 2550000 : 2950000,audioBitsPerSecond:96000,...(mime.startsWith('video/webm') && {videoKeyFrameIntervalDuration:950})});
+    const recorder = new MediaRecorder(stream,{...(mime && {mimeType:mime}),videoBitsPerSecond:uhd?26500000:mobile ? 2550000 : 2950000,audioBitsPerSecond:96000,...(mime.startsWith('video/webm') && {videoKeyFrameIntervalDuration:950})});
     const entry={recorder,chunks:[],error:null};
     entry.done=new Promise(resolve=>{
       recorder.ondataavailable=e=>{if(e.data.size) entry.chunks.push(e.data);};
@@ -1436,7 +1462,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     await prepareAudio();
     if (camera.A?.stream.getAudioTracks().length && !mic) mic=audio.createMediaStreamSource(camera.A.stream);
     if (mic) { mic.disconnect();mic.connect(mix); }
-    const mp4=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a'];
+    const mp4=[uhd?'video/mp4;codecs=avc1.640033,mp4a.40.2':'video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a'];
     if (CSS.supports('-webkit-touch-callout','none')) mp4.push('video/mp4');
     const webm=['video/webm;codecs=vp8,opus','video/webm'];
     const formats=mobile ? [...mp4,...webm,'video/mp4'] : [...webm,...mp4,'video/mp4'];
@@ -1577,6 +1603,7 @@ function createStudio(media, message, {mobile = false} = {}) {
       mediaBin.setAttribute('aria-hidden','true');
       panel.append(mediaBin);
       canvas=panel.querySelector('canvas');
+      if(uhd){canvas.width=3840;canvas.height=2160;panel.querySelector('h2').textContent+=' · 4K'}
       ctx=canvas.getContext('2d',{alpha:false});
       ctx.scale(canvas.width/1024, canvas.height/576);
       monitor=panel.querySelector('[data-monitor]');
@@ -1764,6 +1791,8 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (view && publicWindow && !publicWindow.closed) publicWindow.postMessage({ channel:'dgn-screen', view }, '*');
   }
   window.addEventListener('message', e => {
+    if (e.origin===location.origin && linkedScreen && e.source===window.opener && e.data?.type==='dgn-open-strike')openAttack();
+    if (e.origin===location.origin && publicWindow && e.source===publicWindow && e.data?.type==='dgn-strike')action({type:'SHOOTOUT',scores:e.data.scores});
     if (publicWindow && e.source === publicWindow && e.data === 'dgn-screen-ready') sendScreen();
     if (linkedScreen && e.source === window.opener && e.data && e.data.channel === 'dgn-screen' && e.data.view) {
       const old = view;
@@ -1861,14 +1890,14 @@ function createStudio(media, message, {mobile = false} = {}) {
     const navigation = role === 'auto'
       ? `<a class="icon-button" href="?view=auto">Till start</a>${view.phase !== 'podium' ? '<button class="icon-button" data-action="skip-demo">Nästa moment ›</button>' : '<button class="icon-button" data-action="start-auto">Spela igen</button>'}`
       : stagePreview ? '<button class="icon-button" data-action="close-stage">Kontrollrum</button>' : '';
-    const bonus = view.phase === 'q3_result' ? '<button class="icon-button attack-button" data-action="attack">Slutomgången</button>' : '';
+    const bonus = view.phase === 'q3_result' && !view.strike ? '<button class="icon-button attack-button" data-action="attack">Straffduellen</button>' : '';
     return `<div class="screen-controls">${navigation}${bonus}<button class="icon-button" data-action="sound" aria-pressed="${soundEnabled}">${soundEnabled ? 'Ljud på' : 'Slå på ljud'}</button><button class="icon-button" data-action="fullscreen">Helskärm</button></div>`;
   }
   function renderStart() {
     return `<div class="launch"><div class="launch-photo"></div><header class="launch-header">${wordmark()}<span class="pilot-location"><i></i> PILOTSÄNDNING</span></header>
       <main class="launch-body"><p class="launch-kicker">FYRA LAG. EN KVÄLL.</p><h1>DESTINATION<br><em>GAME NIGHT</em><span>.</span></h1>
       <p class="launch-deck">Hitta den hemliga staden. Ta sedan poäng i sport, geografi, allmänbildning och aktualiteter.</p>
-      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a><a href="football/index.html?v=match1">Slutomgången <b>↗</b></a><a href="?view=studio">Spela in på mobilen <b>↗</b></a></div>
+      <div class="launch-actions"><button data-action="start-auto"><i></i> Starta TV-demon</button><a href="?view=host">Spela med fyra lag <b>↗</b></a><a href="shootout/">Straffduellen <b>↗</b></a><a href="football/index.html?v=match1">Slutomgången <b>↗</b></a><a href="?view=studio">Spela in på mobilen <b>↗</b></a></div>
       <small class="launch-length">Automatisk visning · 2 min 26 sek</small></main>
       <footer class="launch-foot"><a class="credits-link" href="?view=filmcredits">Filmklipp och källor</a><a href="?view=trailer">Se trailern <b>↗</b></a></footer></div>`;
   }
@@ -1973,7 +2002,7 @@ function createStudio(media, message, {mobile = false} = {}) {
       <div class="host-grid"><main class="host-main"><section class="panel show-panel"><div class="panel-top"><div><span class="section-kicker">AKTUELLT MOMENT</span><h2>${esc(statusText())}</h2></div>${timerMarkup()}</div>
       <div class="current-card"><div class="current-icon">✦</div><div><span>${view.card ? esc(view.card.label + ' · ' + view.card.category) : lobby ? 'STUDION ÄR REDO' : 'TACK FÖR SPELET'}</span><strong>${view.card ? esc(view.card.clue || view.card.question) : lobby ? 'När alla är på plats kan showen börja.' : 'Resultatet visas på storbilden.'}</strong>${view.card?.source ? `<a class="answer-source" href="${esc(view.card.source)}" target="_blank" rel="noopener">Källa till facit ↗</a>` : ''}</div></div>
       ${view.card ? `<div class="host-options">${view.card.options.map((o,i)=>`<span><b>${letters[i]}</b> ${esc(o)}</span>`).join('')}</div>` : ''}<div class="control-row">${exportButton}${next ? `<button class="button primary" data-action="next" ${view.paused ? 'disabled' : ''}>${esc(next)}</button>` : ''}${lobby ? '<button class="button secondary" data-action="intro">Spela vinjett</button>' : ''}${showReveal ? '<button class="button secondary" data-action="reveal">Avslöja nu</button>' : ''}
-      ${view.phase === 'q3_result' ? '<button class="button secondary attack-button" data-action="attack">Slutomgången</button>' : ''}
+      ${view.phase === 'q3_result' && !view.strike ? '<button class="button secondary attack-button" data-action="attack">Straffduellen</button>' : ''}
       ${isTimed(view) ? `<button class="button secondary" data-action="${view.paused ? 'resume' : 'pause'}">${view.paused ? 'Fortsätt' : 'Pausa'}</button><button class="button secondary" data-action="extend">+30 sek</button>` : ''}</div>
       <p class="helper">${isTimed(view) ? `${activeCount} av 4 lag har låst. Välj nästa moment när lagen är redo.` : 'Starta showen för att spela vinjetten och öppna första ledtråden.'}</p></section>
       <div data-production></div>${addressesMarkup()}
@@ -2120,19 +2149,35 @@ function createStudio(media, message, {mobile = false} = {}) {
     } catch (_) { soundEnabled = false; }
   }
   function openAttack() {
-    const url = new URL('football/index.html?v=match1', location.href);
+    if (view.strike || view.phase!=='q3_result'||document.querySelector('.attack-dialog')) return;
+    if (publicWindow && !publicWindow.closed) {
+      publicWindow.postMessage({type:'dgn-open-strike'},location.origin);
+      publicWindow.focus();
+      return;
+    }
+    const url = new URL('shootout/?program=tv', location.href);
     view.teams.forEach(team => url.searchParams.append('lag', team.name));
     const modal = document.createElement('dialog');
     modal.className = 'attack-dialog';
-    modal.setAttribute('aria-label', 'Slutomgången');
+    modal.setAttribute('aria-label', 'Straffduellen');
     modal.innerHTML = '<header><button class="icon-button" autofocus>Fortsätt quizet</button></header>';
     const frame = document.createElement('iframe');
-    frame.title = 'Slutomgången';
-    frame.allow = 'autoplay; clipboard-write; web-share';
+    frame.title = 'Straffduellen';
+    frame.allow = 'autoplay; clipboard-write; web-share; fullscreen';
     frame.src = url.href;
     modal.append(frame);
     modal.querySelector('button').addEventListener('click', () => modal.close());
+    function fromArena(event){
+      if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+      if(event.data?.type==='dgn-exit')modal.close();
+      if(event.data?.type!=='dgn-strike')return;
+      modal.close();
+      if(linkedScreen)window.opener.postMessage(event.data,location.origin);
+      else action({type:'SHOOTOUT',scores:event.data.scores});
+    }
+    window.addEventListener('message',fromArena);
     modal.addEventListener('close', () => {
+      window.removeEventListener('message',fromArena);
       modal.remove();
       demoPause?.(false);
     }, {once: true});
@@ -2183,6 +2228,7 @@ function createStudio(media, message, {mobile = false} = {}) {
         remaining = Math.max(0, due-Date.now());
         clearTimeout(timer);
       } else if (remaining !== null) {
+        demo=loadLocal();
         schedule(remaining);
         remaining = null;
       }
@@ -2200,7 +2246,7 @@ function createStudio(media, message, {mobile = false} = {}) {
     if (role === 'trailer') { renderTrailer(); return; }
     if (role === 'studio') {
       try {
-        const {openMobileStudio}=await import('./studio/mobile.js?v=studio-football2');
+        const {openMobileStudio}=await import('./studio/mobile.js?v=studio-strike1');
         openMobileStudio(app,createStudio);
       } catch {
         app.innerHTML='<main class="panel"><h1>Mobilstudion kunde inte laddas</h1><a href="?view=studio">Prova igen</a> · <a href="?view=auto">Till TV-demon</a></main>';

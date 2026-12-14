@@ -85,7 +85,8 @@ export function openMobileStudio(app, createStudio) {
     const card=view.card;
     let html;
     if (step==='setup') {
-      html=`<h2>Kamera och ljud</h2><label>Vilka spelar?
+      html=`<h2>Kamera och ljud</h2>
+        <p>${new URLSearchParams(location.search).get('uhd')==='1'?'4K kräver hög prestanda och cirka 200 MB per minut. <a style="color:white" href="?view=studio">Byt till HD</a>':'HD · <a style="color:white" href="?view=studio&uhd=1">Välj inspelning i 4K</a>'}</p><label>Vilka spelar?
         <select data-mobile-mode ${busy?'disabled':''}><option value="solo" ${realTeams()?'':'selected'}>Jag spelar mot tre datorlag</option>
           <option value="teams" ${realTeams()?'selected':''}>Fyra lag i studion</option></select></label>
         <p>${cameraReady ? 'Kameran är redo. Kontrollera utsnittet i programbilden.' : 'Välj kamera och tillåt åtkomst i Safari.'}</p>
@@ -96,6 +97,9 @@ export function openMobileStudio(app, createStudio) {
         <p data-backdrop-status role="status">${backdropText[backdropState]}</p>
         <button class="mobile-primary" data-mobile="start" ${busy||preparingBackdrop()?'disabled':''}>${busy?'Förbereder…':startLabel()}</button>`;
     } else if (step==='intro') html='<h2>Vinjett</h2><p>Inspelningen är igång. Första ledtråden kommer strax.</p>';
+    else if(step==='strike') {
+      html='<h2>Straffduellen</h2><p>Spelbilden och kameran följer med i inspelningen.</p><button data-mobile="football-skip">Avbryt och fortsätt quizet</button>';
+    }
     else if (step==='bonus') {
       const current=realTeams()?state.teams[footballRound].name+' · anfall '+(footballRound+1)+'/4':'Spela som IK Sirius';
       html=`<p class="mobile-kicker">Slutomgången · ${escape(current)}</p><h2>${footballResult?'Anfallet är klart':'Guldet på spel'}</h2>
@@ -130,7 +134,8 @@ export function openMobileStudio(app, createStudio) {
       html=`<p class="mobile-kicker">${destination?'Resmålet är avslöjat':'Facit'}</p><h2>${escape(card.options[card.correct])}</h2>
         ${card.fact?`<p>${escape(card.fact)}</p>`:''}
         <p>${realTeams()?view.teams.map(team=>escape(team.name)+' '+team.score+' p').join(' · '):'Ditt lag · '+view.teams[0].score+' poäng'}</p>
-        <button class="mobile-primary" data-mobile="${view.phase==='q3_result'?'bonus':'next'}" ${busy||now<advanceAllowed?'disabled':''}>${view.phase==='q3_result'?'Spela Slutomgången':'Nästa moment'}</button>`;
+        ${view.phase==='q3_result'?'<button class="mobile-primary" data-mobile="strike" '+(busy||now<advanceAllowed?'disabled':'')+'>Spela Straffduellen</button>':''}
+        <button data-mobile="${view.phase==='q3_result'?'bonus':'next'}" ${busy||now<advanceAllowed?'disabled':''}>${view.phase==='q3_result'?'Spela Slutomgången':'Nästa moment'}</button>`;
     }
     const focus=document.activeElement?.dataset.mobile;
     controls.innerHTML=html || '<p>Förbereder nästa scen…</p>';
@@ -219,6 +224,37 @@ export function openMobileStudio(app, createStudio) {
     football=null;
     footballPanel.hidden=true;
     footballPanel.replaceChildren();
+  }
+  function startStrike(){
+    closeFootball();
+    step='strike';render();
+    const frame=document.createElement('iframe');
+    const url=new URL('../shootout/',import.meta.url);
+    url.searchParams.set('program',realTeams()?'studio':'solo');
+    state.teams.forEach(t=>url.searchParams.append('lag',t.name));
+    frame.src=url.href;
+    frame.title='Straffduellen';
+    frame.allow='autoplay; fullscreen; clipboard-write; web-share';
+    frame.style='display:block;width:100%;height:90dvh;border:0';
+    footballPanel.hidden=false;
+    footballPanel.append(frame);
+    let label='Karlstad · Matchstart';
+    studio.setFootball(()=>({strike:true,label,surface:frame.contentDocument?.querySelector('canvas')}));
+    const receive=event=>{
+      if(event.origin!==location.origin||event.source!==frame.contentWindow||step!=='strike')return;
+      const data=event.data;
+      if(data?.type==='dgn-cue'){
+        label=data.label;
+        if(data.goal)studio.footballCue('Mål');
+      }
+      if(data?.type==='dgn-strike'){
+        mark({type:'SHOOTOUT',scores:data.scores});
+        finishFootball();
+      }else if(data?.type==='dgn-exit')finishFootball();
+    };
+    window.addEventListener('message',receive);
+    football={destroy(){window.removeEventListener('message',receive)}};
+    footballPanel.scrollIntoView({block:'start'});
   }
   async function startFootball() {
     step='bonus';footballResult=null;
@@ -318,6 +354,7 @@ export function openMobileStudio(app, createStudio) {
       case 'start': await startShow(); break;
       case 'next': await advance(); break;
       case 'lock': placeAnswer(); break;
+      case 'strike': startStrike();break;
       case 'bonus': footballRound=0;footballScores=[];await startFootball();break;
       case 'football-next':
         if(realTeams()&&footballRound<3){footballRound++;await startFootball();}
@@ -334,7 +371,7 @@ export function openMobileStudio(app, createStudio) {
   });
   setInterval(()=>{
     if (step==='quiz') updateClock();
-    if (['intro','quiz','bonus'].includes(step) && !studio.recording() &&
+    if (['intro','quiz','bonus','strike'].includes(step) && !studio.recording() &&
         !production.querySelector('[data-monitor]')?.textContent.includes('SLUTFÖR')) {
       if (state.phase==='podium') finalize();
       else {

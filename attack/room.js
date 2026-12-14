@@ -8,7 +8,7 @@ const HEARTBEAT_MS = 3000;
 export function hostRoom(code, names, onState, onStatus, driver=null) {
   const match=driver?.state || createMatch(names);
   const hostId=createCode();
-  const seats=Array.from({length:4},()=>({token:null,client:null}));
+  const seats=Array.from({length:driver?.seatCount ?? 4},()=>({token:null,client:null}));
   const clients=new Map();
   let network;
   let timer;
