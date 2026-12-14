@@ -124,6 +124,20 @@ async function host(mode){
  }
  function controls(){
   unbind();const call=$('.call'),tools=$('.tools'),ph=m.phase,active=m.teams[m.shooter];
+  const detail=$('.shot-detail');
+  detail.hidden=ph!=='shot';
+  if(ph==='shot'){
+   const q=m.shot,f=fixtures[m.s],speed=q.speed;
+   detail.innerHTML=`<small>${esc(active.name)} &nbsp; / &nbsp; ${f.sport}</small><h2>Skott på väg…</h2>
+    <div class="row"><h3>${speed} km/h</h3><span class="soft">Kraft ${Math.round(q.p*100)} % &nbsp; · &nbsp; ${q.fake?'Fint':m.s?'Straff':'Handledsskott'}</span></div>
+    <div class="map" aria-label="Skottplacering"><i hidden></i></div><small>${f.league} &nbsp; / &nbsp; ${f.date}</small><p>${f.info}</p>`;
+   setTimeout(()=>{
+    if(serial!==session||q!==m.shot)return;
+    const mark=detail.querySelector('i');mark.hidden=false;
+    mark.style.left=(q.x+1)*50+'%';mark.style.bottom=q.y*100+'%';
+    detail.querySelector('h2').textContent=q.result+'!';
+   },(q.contact+q.flight)*1000);
+  }
   const cpu=studioSolo&&m.shooter!==0;
   const local=!cpu&&(!remote||!joined[m.shooter]);
   $('.stage').classList.toggle('solo',local);
@@ -166,11 +180,11 @@ async function host(mode){
   if(m.phase!=='lobby')return;
   root.innerHTML=`<section class="stage ${remote?'':'solo'}"><div class="feed"><canvas aria-label="Sikta i målet och håll inne för att ladda"></canvas>
   <div class="top">${back}<button data-sound>Ljud på</button><button data-full>Helskärm</button><span class="clock"></span></div></div>
-  <div class="call"></div>${pad()}<div class="tools"><button class="quiet" data-pass>Avstå tur</button></div></section>`;
+  <div class="call"></div>${pad()}<aside class="shot-detail stack" hidden></aside><div class="tools"><button class="quiet" data-pass>Avstå tur</button></div></section>`;
   const feed=$('.feed');
   const layout=()=>{
    const parent=matchMedia('(max-aspect-ratio:1/1)').matches?$('.stage'):feed;
-   for(const el of [$('.call'),$('.pad'),$('.tools')])parent.append(el);
+   for(const el of [$('.call'),$('.pad'),$('.shot-detail'),$('.tools')])parent.append(el);
   };
   layout();window.addEventListener('resize',layout);dispose=()=>{unbind();window.removeEventListener('resize',layout)};
   $('[data-pass]').onclick=expire;

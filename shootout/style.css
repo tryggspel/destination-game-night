@@ -82,3 +82,10 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 .seat span{min-width:0}.seat span:first-child,h2{overflow-wrap:anywhere}
 @media(min-aspect-ratio:1/1){.stage:not(.solo) .pad{position:absolute;right:4%;bottom:12%;width:24%;background:#031419d9;padding:12px}}
 @media(max-aspect-ratio:1/1){.stage:not(.solo) .pad{width:90vw}}
+.shot-detail{display:none}
+@media(max-aspect-ratio:1/1){
+ .shot-detail{display:grid;width:min(90vw,540px);padding:20px;background:linear-gradient(125deg,#0b333b,#07171d);border-top:4px solid var(--mint);gap:14px}
+ .shot-detail h2{color:var(--mint);font-size:min(13vw,68px)}
+ .shot-detail .map{height:clamp(74px,12vh,135px);position:relative;width:80%;margin:12px auto;background:linear-gradient(90deg,#d4ffff24 1px,transparent 1px),linear-gradient(#d4ffff24 1px,transparent 1px),#08252c;background-size:6.25% 12.5%;border:3px solid white;border-bottom:1px solid #fff9}
+ .map i{position:absolute;width:18px;height:18px;background:var(--gold);border:2px solid #05191c;border-radius:50%;transform:translate(-50%,50%);box-shadow:0 0 16px #f4c76799}
+}
